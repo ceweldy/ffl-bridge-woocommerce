@@ -124,7 +124,7 @@ final class FFL_Bridge_Split {
 	/**
 	 * Separate cart lines into dealer items and customer items.
 	 *
-	 * @param array<string, array<string, mixed>> $contents Cart lines.
+	 * @param array<string, array<string, mixed>>   $contents Cart lines.
 	 * @param array{state: string, country: string} $destination Customer destination.
 	 * @return array{dealer: array<string, mixed>, customer: array<string, mixed>}
 	 */
@@ -134,7 +134,7 @@ final class FFL_Bridge_Split {
 			'customer' => array(),
 		);
 		foreach ( $contents as $key => $item ) {
-			$side                 = FFL_Bridge_Rules::item_uses_dealer( absint( $item['product_id'] ?? 0 ), $destination, absint( $item['variation_id'] ?? 0 ) ) ? 'dealer' : 'customer';
+			$side                   = FFL_Bridge_Rules::item_uses_dealer( absint( $item['product_id'] ?? 0 ), $destination, absint( $item['variation_id'] ?? 0 ) ) ? 'dealer' : 'customer';
 			$parts[ $side ][ $key ] = $item;
 		}
 		return $parts;
@@ -260,8 +260,8 @@ final class FFL_Bridge_Split {
 			true
 		);
 
-		$split = $order->get_meta( self::META );
-		$split = is_array( $split ) ? $split : array(
+		$split                     = $order->get_meta( self::META );
+		$split                     = is_array( $split ) ? $split : array(
 			'dealer_items'   => array(),
 			'customer_items' => array(),
 			'dealer'         => '',

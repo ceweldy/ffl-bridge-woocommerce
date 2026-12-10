@@ -769,7 +769,14 @@ final class FFL_Bridge_Settings {
 	 * @return void
 	 */
 	private static function render_optional_rows(): void {
-		self::render_rule_rows( get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false ) ) );
+		self::render_rule_rows(
+			get_terms(
+				array(
+					'taxonomy'   => 'product_cat',
+					'hide_empty' => false,
+				)
+			)
+		);
 		self::render_toggle_row(
 			FFL_Bridge_Rules::PO_BOX_OPTION,
 			__( 'PO Boxes on dealer orders', 'ffl-bridge-for-woocommerce' ),
@@ -803,12 +810,12 @@ final class FFL_Bridge_Settings {
 	 * @return void
 	 */
 	private static function render_rule_rows( mixed $categories ): void {
-		$categories   = is_array( $categories ) ? $categories : array();
-		$ammo         = self::sanitize_categories( get_option( FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION, array() ) );
-		$ammo_states  = FFL_Bridge_Rules::get_ammo_dealer_states();
-		$rules        = FFL_Bridge_Rules::get_rules();
-		$rows         = min( FFL_Bridge_Rules::MAX_RULES, count( $rules ) + 3 );
-		$applies      = array(
+		$categories  = is_array( $categories ) ? $categories : array();
+		$ammo        = self::sanitize_categories( get_option( FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION, array() ) );
+		$ammo_states = FFL_Bridge_Rules::get_ammo_dealer_states();
+		$rules       = FFL_Bridge_Rules::get_rules();
+		$rows        = min( FFL_Bridge_Rules::MAX_RULES, count( $rules ) + 3 );
+		$applies     = array(
 			'firearms' => __( 'Products that use the dealer step', 'ffl-bridge-for-woocommerce' ),
 			'ammo'     => __( 'Ammunition (categories above)', 'ffl-bridge-for-woocommerce' ),
 			'all'      => __( 'All products', 'ffl-bridge-for-woocommerce' ),
@@ -848,7 +855,12 @@ final class FFL_Bridge_Settings {
 					<tbody>
 						<?php for ( $i = 0; $i < $rows; $i++ ) : ?>
 							<?php
-							$rule  = $rules[ $i ] ?? array( 'applies_to' => '', 'states' => array(), 'message' => '', 'category' => 0 );
+							$rule  = $rules[ $i ] ?? array(
+								'applies_to' => '',
+								'states'     => array(),
+								'message'    => '',
+								'category'   => 0,
+							);
 							$value = 'category' === $rule['applies_to'] ? 'category:' . $rule['category'] : $rule['applies_to'];
 							$name  = FFL_Bridge_Rules::RULES_OPTION . '[' . $i . ']';
 							?>

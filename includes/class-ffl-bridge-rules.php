@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
+
 /**
  * Classifies cart products and validates store rules on the server, for
  * classic checkout and the Store API (Checkout Block).
@@ -30,9 +32,65 @@ final class FFL_Bridge_Rules {
 	 * the set of valid codes a store may enter, not a list of restrictions.
 	 */
 	public const US_CODES = array(
-		'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
-		'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
-		'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'DC', 'PR', 'GU', 'VI', 'AS', 'MP', 'AA', 'AE', 'AP',
+		'AL',
+		'AK',
+		'AZ',
+		'AR',
+		'CA',
+		'CO',
+		'CT',
+		'DE',
+		'FL',
+		'GA',
+		'HI',
+		'ID',
+		'IL',
+		'IN',
+		'IA',
+		'KS',
+		'KY',
+		'LA',
+		'ME',
+		'MD',
+		'MA',
+		'MI',
+		'MN',
+		'MS',
+		'MO',
+		'MT',
+		'NE',
+		'NV',
+		'NH',
+		'NJ',
+		'NM',
+		'NY',
+		'NC',
+		'ND',
+		'OH',
+		'OK',
+		'OR',
+		'PA',
+		'RI',
+		'SC',
+		'SD',
+		'TN',
+		'TX',
+		'UT',
+		'VT',
+		'VA',
+		'WA',
+		'WV',
+		'WI',
+		'WY',
+		'DC',
+		'PR',
+		'GU',
+		'VI',
+		'AS',
+		'MP',
+		'AA',
+		'AE',
+		'AP',
 	);
 
 	/**
@@ -248,8 +306,8 @@ final class FFL_Bridge_Rules {
 	/**
 	 * Classic checkout: add an error for each rule the order breaks.
 	 *
-	 * @param array<string, mixed> $data Posted checkout data.
-	 * @param WP_Error             $errors Checkout errors.
+	 * @param mixed $data Posted checkout data (an array).
+	 * @param mixed $errors Checkout errors (a WP_Error).
 	 * @return void
 	 */
 	public static function validate_classic( mixed $data, mixed $errors ): void {
@@ -259,7 +317,7 @@ final class FFL_Bridge_Rules {
 
 		$items = array();
 		foreach ( WC()->cart->get_cart() as $item ) {
-			$product  = $item['data'] ?? null;
+			$product = $item['data'] ?? null;
 			$items[] = array(
 				'product_id'   => absint( $item['product_id'] ?? 0 ),
 				'variation_id' => absint( $item['variation_id'] ?? 0 ),
@@ -275,8 +333,8 @@ final class FFL_Bridge_Rules {
 	/**
 	 * Store API checkout: reject the order when it breaks a rule.
 	 *
-	 * @param WC_Order $order Order being placed.
-	 * @param mixed    $request Store API request.
+	 * @param mixed $order Order being placed (a WC_Order).
+	 * @param mixed $request Store API request.
 	 * @throws Exception When the order breaks a store rule.
 	 * @return void
 	 */
@@ -304,7 +362,7 @@ final class FFL_Bridge_Rules {
 	 * Every store rule the order breaks, keyed by error code.
 	 *
 	 * @param array<int, array{product_id: int, variation_id?: int, name: string}> $items Order items.
-	 * @param array<string, string>                            $address Destination address.
+	 * @param array<string, string>                                                $address Destination address.
 	 * @return array<string, string>
 	 */
 	public static function violations( array $items, array $address ): array {
@@ -352,8 +410,8 @@ final class FFL_Bridge_Rules {
 	 * dealer's state is listed.
 	 *
 	 * @param array<int, array{product_id: int, variation_id?: int, name: string}> $items Order items.
-	 * @param array{state: string, country: string}           $destination Shopper destination.
-	 * @param string                                           $dealer_state Selected dealer state, or ''.
+	 * @param array{state: string, country: string}                                $destination Shopper destination.
+	 * @param string                                                               $dealer_state Selected dealer state, or ''.
 	 * @return string
 	 */
 	public static function state_rule_message( array $items, array $destination, string $dealer_state ): string {
@@ -453,6 +511,7 @@ final class FFL_Bridge_Rules {
 	 * @return string Message with %s for the state code.
 	 */
 	public static function default_message(): string {
+		/* translators: %s: two-letter state code. */
 		return __( 'This store does not ship some items in your cart to %s. Remove them or use a different shipping address.', 'ffl-bridge-for-woocommerce' );
 	}
 
@@ -492,13 +551,13 @@ final class FFL_Bridge_Rules {
 	 *
 	 * @param string $code Error code.
 	 * @param string $message Message.
-	 * @throws Exception Always.
+	 * @throws RouteException When the Store API is loaded.
+	 * @throws Exception Otherwise.
 	 * @return never
 	 */
 	public static function fail( string $code, string $message ): never {
-		$route_exception = '\Automattic\WooCommerce\StoreApi\Exceptions\RouteException';
-		if ( class_exists( $route_exception ) ) {
-			throw new $route_exception( $code, esc_html( $message ), 400 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped above.
+		if ( class_exists( RouteException::class ) ) {
+			throw new RouteException( esc_html( $code ), esc_html( $message ), 400 );
 		}
 
 		throw new Exception( esc_html( $message ) );
