@@ -18,6 +18,7 @@ composer validate --strict
 composer install --no-interaction --no-progress --prefer-dist
 composer audit --locked --no-interaction
 composer check
+for test in tests/standalone/*-test.php; do php "$test"; done
 find assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
 bash -n bin/build-release.sh'''
 
@@ -28,7 +29,7 @@ bash bin/build-release.sh
 artifact="$(find dist -maxdepth 1 -type f -name 'ffl-bridge-for-woocommerce-*.zip' -print -quit)"
 test -n "${artifact}"
 unzip -t "${artifact}"
-if unzip -Z1 "${artifact}" | grep -E '(^|/)(\\.distignore|\\.git|\\.github|bin|tests|vendor|composer\\.(json|lock)|php(cs|unit)\\.xml\\.dist|CHANGELOG\\.md|Jenkinsfile|CONTRIBUTING\\.md|README\\.md|SECURITY\\.md)(/|$)'; then
+if unzip -Z1 "${artifact}" | grep -E '^[^/]+/(\\.distignore|\\.git|\\.github|bin|tests|vendor|composer\\.(json|lock)|php(cs|unit)\\.xml\\.dist|CHANGELOG\\.md|Jenkinsfile|CONTRIBUTING\\.md|README\\.md|SECURITY\\.md)(/|$)'; then
   echo 'Release archive contains a development-only path.' >&2
   exit 1
 fi'''

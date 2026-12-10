@@ -3,7 +3,7 @@
  * Plugin Name: FFL Bridge for WooCommerce
  * Plugin URI: https://www.fflbridge.com/woocommerce-ffl-plugin
  * Description: Adds server-verified FFL dealer selection metadata to WooCommerce checkout.
- * Version: 1.3.0
+ * Version: 1.4.0
  * Author: FFL Bridge
  * Author URI: https://www.fflbridge.com
  * License: GPL v2 or later
@@ -21,7 +21,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FFL_BRIDGE_VERSION', '1.3.0' );
+define( 'FFL_BRIDGE_VERSION', '1.4.0' );
 define( 'FFL_BRIDGE_PLUGIN_FILE', __FILE__ );
 define( 'FFL_BRIDGE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FFL_BRIDGE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -86,6 +86,8 @@ function ffl_bridge_init(): void {
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-product-flags.php';
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-last-dealer.php';
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-store-pickup.php';
+	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-rules.php';
+	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-split.php';
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-settings.php';
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-checkout.php';
 	require_once FFL_BRIDGE_PLUGIN_DIR . 'includes/class-ffl-bridge-order.php';
@@ -94,6 +96,8 @@ function ffl_bridge_init(): void {
 
 	FFL_Bridge_Settings::init();
 	FFL_Bridge_Checkout::init();
+	FFL_Bridge_Rules::init();
+	FFL_Bridge_Split::init();
 	FFL_Bridge_Order::init();
 	FFL_Bridge_Order_Dealer_Change::init();
 	FFL_Bridge_Coverage::init();
@@ -195,6 +199,7 @@ function ffl_bridge_add_privacy_policy_content(): void {
 	if ( class_exists( 'FFL_Bridge_Checkout' ) && FFL_Bridge_Checkout::dealer_notice_enabled() ) {
 		$content .= '<p>' . esc_html__( 'When an order with a selected transfer dealer is placed, this site sends the customer name, email address, order number, and the dealer identifier to FFL Bridge so FFL Bridge can email the dealer about the order.', 'ffl-bridge-for-woocommerce' ) . '</p>';
 	}
+	$content .= '<p>' . esc_html__( 'If the store turns on the dealer map, the shopper\'s browser loads map images from OpenStreetMap (tile.openstreetmap.org), operated by the OpenStreetMap Foundation. OpenStreetMap receives the shopper\'s IP address, browser details, and the map area shown. See https://osmfoundation.org/wiki/Privacy_Policy.', 'ffl-bridge-for-woocommerce' ) . '</p>';
 	$content .= '<p>' . wp_kses_post(
 		sprintf(
 			/* translators: 1: privacy-policy URL, 2: terms URL. */

@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.4.0] - Not yet released
+
+Release candidate. Not tagged and not deployed to WordPress.org; the date is set when it ships. Every new feature is off until the store turns it on.
+
+### Added
+
+- Dealer map (`FFL_Bridge_Checkout`, `assets/js/checkout.js`, `assets/js/blocks.js`): search results on a map above the dealer list in classic checkout and the Checkout Block. Leaflet 1.9.4 is bundled unmodified in `assets/vendor/leaflet/` (BSD 2-Clause) and loaded only when the map is on. Map images load from `tile.openstreetmap.org` in the shopper's browser; readme.txt and the suggested privacy text disclose this.
+- State shipping rules (`FFL_Bridge_Rules`, option `ffl_bridge_state_rules`): block products that use the dealer step, ammunition, all products, or one category by destination state, with the store's own message. Checked on the server for classic checkout and the Store API. The plugin ships no state lists.
+- Ammunition to a dealer (`ffl_bridge_ammo_categories`, `ffl_bridge_ammo_ffl_states`): ammunition orders to the listed states go through the dealer step.
+- PO Box block (`ffl_bridge_block_po_box`) and billing and shipping name match (`ffl_bridge_name_match`) for orders with an item that uses the dealer step, checked on the server. Name match compares names only.
+- Split mixed carts (`FFL_Bridge_Split`, option `ffl_bridge_split_shipments`): dealer items and other items become two shipments, "Ships to your transfer dealer" and "Ships to you", each rated by the store's shipping methods. The order screen, thank-you page, My Account and emails show the split.
+- Standalone tests for these features in `tests/standalone/`, run by CI and Jenkins, and the matching `ApiClientTest` cases.
+
+### Fixed
+
+- Release packaging: `.gitignore` and `.distignore` matched `assets/vendor/` through their `vendor/` rules, so the bundled Leaflet files were not tracked or packaged. Both rules are now anchored to the repository root, `assets/vendor/**` keeps upstream bytes (`-text`), and `tests/build-release-test.sh` checks that every enqueued asset, every image a bundled stylesheet loads, and every `assets/` file readme.txt names is inside both builds.
+- The development-path checks on the release ZIP (CI, release, WordPress.org workflow, Jenkins) match names only at the archive root, so `assets/vendor/leaflet` is not rejected. Composer's `vendor/` is still rejected.
+
 ## [1.3.0] - Not yet released
 
 Release candidate. Not tagged and not deployed to WordPress.org yet; the date is set when it ships.

@@ -50,11 +50,12 @@ final class FFL_Bridge_Blocks_Integration implements IntegrationInterface {
 	 * @return void
 	 */
 	public function initialize(): void {
+		$map = FFL_Bridge_Checkout::register_map_assets();
 		if ( ! wp_script_is( 'ffl-bridge-checkout', 'registered' ) ) {
 			wp_register_script(
 				'ffl-bridge-checkout',
 				FFL_BRIDGE_PLUGIN_URL . 'assets/js/checkout.js',
-				array( 'jquery' ),
+				array_merge( array( 'jquery' ), $map ),
 				FFL_BRIDGE_VERSION,
 				true
 			);
@@ -70,10 +71,13 @@ final class FFL_Bridge_Blocks_Integration implements IntegrationInterface {
 		wp_register_style(
 			'ffl-bridge-checkout',
 			FFL_BRIDGE_PLUGIN_URL . 'assets/css/checkout.css',
-			array(),
+			$map,
 			FFL_BRIDGE_VERSION
 		);
 		wp_enqueue_style( 'ffl-bridge-checkout' );
+		foreach ( $map as $handle ) {
+			wp_enqueue_style( $handle );
+		}
 	}
 
 	/**

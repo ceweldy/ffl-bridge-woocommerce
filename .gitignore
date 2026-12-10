@@ -14,4 +14,4 @@
 auth.json
 dist/
 node_modules/
-vendor/
+/vendor/

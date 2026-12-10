@@ -7,3 +7,6 @@
 *.xml text eol=lf
 *.yml text eol=lf
 *.zip binary
+
+# Bundled third-party files are kept byte for byte as upstream ships them.
+assets/vendor/** -text

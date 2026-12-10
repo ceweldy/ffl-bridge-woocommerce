@@ -294,6 +294,53 @@ final class FFL_Bridge_Settings {
 		);
 		register_setting(
 			'ffl_bridge_settings',
+			FFL_Bridge_Checkout::MAP_OPTION,
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( __CLASS__, 'sanitize_yes_no' ),
+				'default'           => 'no',
+			)
+		);
+		foreach ( array( FFL_Bridge_Rules::PO_BOX_OPTION, FFL_Bridge_Rules::NAME_MATCH_OPTION, FFL_Bridge_Split::OPTION ) as $toggle ) {
+			register_setting(
+				'ffl_bridge_settings',
+				$toggle,
+				array(
+					'type'              => 'string',
+					'sanitize_callback' => array( __CLASS__, 'sanitize_yes_no' ),
+					'default'           => 'no',
+				)
+			);
+		}
+		register_setting(
+			'ffl_bridge_settings',
+			FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( __CLASS__, 'sanitize_categories' ),
+				'default'           => array(),
+			)
+		);
+		register_setting(
+			'ffl_bridge_settings',
+			FFL_Bridge_Rules::AMMO_STATES_OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( 'FFL_Bridge_Rules', 'sanitize_states' ),
+				'default'           => array(),
+			)
+		);
+		register_setting(
+			'ffl_bridge_settings',
+			FFL_Bridge_Rules::RULES_OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( 'FFL_Bridge_Rules', 'sanitize_rules' ),
+				'default'           => array(),
+			)
+		);
+		register_setting(
+			'ffl_bridge_settings',
 			'ffl_bridge_preferred_licenses',
 			array(
 				'type'              => 'array',
@@ -695,6 +742,169 @@ final class FFL_Bridge_Settings {
 	}
 
 	/**
+	 * Render a yes/no checkbox row. The hidden field saves an unchecked box as no.
+	 *
+	 * @param string $option Option name.
+	 * @param string $label Row label.
+	 * @param string $checkbox Checkbox text.
+	 * @param string $description Help text.
+	 * @return void
+	 */
+	private static function render_toggle_row( string $option, string $label, string $checkbox, string $description ): void {
+		?>
+		<tr>
+			<th scope="row"><?php echo esc_html( $label ); ?></th>
+			<td>
+				<input type="hidden" name="<?php echo esc_attr( $option ); ?>" value="no">
+				<label><input type="checkbox" id="<?php echo esc_attr( $option ); ?>" name="<?php echo esc_attr( $option ); ?>" value="yes" <?php checked( 'yes', self::sanitize_yes_no( get_option( $option, 'no' ) ) ); ?>> <?php echo esc_html( $checkbox ); ?></label>
+				<p class="description"><?php echo esc_html( $description ); ?></p>
+			</td>
+		</tr>
+		<?php
+	}
+
+	/**
+	 * Render the optional feature rows, each off by default.
+	 *
+	 * @return void
+	 */
+	private static function render_optional_rows(): void {
+		self::render_rule_rows(
+			get_terms(
+				array(
+					'taxonomy'   => 'product_cat',
+					'hide_empty' => false,
+				)
+			)
+		);
+		self::render_toggle_row(
+			FFL_Bridge_Rules::PO_BOX_OPTION,
+			__( 'PO Boxes on dealer orders', 'ffl-bridge-for-woocommerce' ),
+			__( 'Block PO Box billing and shipping addresses on dealer orders', 'ffl-bridge-for-woocommerce' ),
+			__( 'Applies to orders with an item that uses the dealer step. Shoppers are asked for a street address. Private mailboxes (PMB) are not treated as PO Boxes.', 'ffl-bridge-for-woocommerce' )
+		);
+		self::render_toggle_row(
+			FFL_Bridge_Rules::NAME_MATCH_OPTION,
+			__( 'Name match on dealer orders', 'ffl-bridge-for-woocommerce' ),
+			__( 'Require the shipping name to match the billing name on dealer orders', 'ffl-bridge-for-woocommerce' ),
+			__( 'Applies when the shopper enters a separate shipping address. Case, spacing, and punctuation are ignored. It compares names only; it does not verify identity.', 'ffl-bridge-for-woocommerce' )
+		);
+		self::render_toggle_row(
+			FFL_Bridge_Split::OPTION,
+			__( 'Split mixed carts', 'ffl-bridge-for-woocommerce' ),
+			__( 'Ship dealer items to the dealer and other items to the customer', 'ffl-bridge-for-woocommerce' ),
+			__( 'When a cart has items that use the dealer step and items that do not, checkout shows two shipments, each rated by your shipping methods: "Ships to your transfer dealer" (rated to the selected dealer\'s address) and "Ships to you" (the customer\'s address). The order keeps the customer\'s shipping address, records the dealer on the dealer shipment\'s shipping line, and shows the split on the order screen.', 'ffl-bridge-for-woocommerce' )
+		);
+		self::render_toggle_row(
+			FFL_Bridge_Checkout::MAP_OPTION,
+			__( 'Dealer map', 'ffl-bridge-for-woocommerce' ),
+			__( 'Show dealer search results on a map', 'ffl-bridge-for-woocommerce' ),
+			__( 'The map appears above the dealer list in classic and block checkout. Map images load in the shopper\'s browser from OpenStreetMap (tile.openstreetmap.org), which receives the shopper\'s IP address and the map area shown. Add this to your privacy policy before turning it on.', 'ffl-bridge-for-woocommerce' )
+		);
+	}
+
+	/**
+	 * Render the ammunition and state rule rows.
+	 *
+	 * @param array<int, WP_Term>|WP_Error $categories Product categories.
+	 * @return void
+	 */
+	private static function render_rule_rows( mixed $categories ): void {
+		$categories  = is_array( $categories ) ? $categories : array();
+		$ammo        = self::sanitize_categories( get_option( FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION, array() ) );
+		$ammo_states = FFL_Bridge_Rules::get_ammo_dealer_states();
+		$rules       = FFL_Bridge_Rules::get_rules();
+		$rows        = min( FFL_Bridge_Rules::MAX_RULES, count( $rules ) + 3 );
+		$applies     = array(
+			'firearms' => __( 'Products that use the dealer step', 'ffl-bridge-for-woocommerce' ),
+			'ammo'     => __( 'Ammunition (categories above)', 'ffl-bridge-for-woocommerce' ),
+			'all'      => __( 'All products', 'ffl-bridge-for-woocommerce' ),
+		);
+		?>
+		<tr>
+			<th scope="row"><?php echo esc_html__( 'Ammunition categories', 'ffl-bridge-for-woocommerce' ); ?></th>
+			<td>
+				<fieldset>
+					<legend class="screen-reader-text"><?php echo esc_html__( 'Ammunition categories', 'ffl-bridge-for-woocommerce' ); ?></legend>
+					<input type="hidden" name="<?php echo esc_attr( FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION ); ?>[]" value="0">
+					<?php foreach ( $categories as $category ) : ?>
+						<label><input type="checkbox" name="<?php echo esc_attr( FFL_Bridge_Rules::AMMO_CATEGORIES_OPTION ); ?>[]" value="<?php echo esc_attr( (string) $category->term_id ); ?>" <?php checked( in_array( (int) $category->term_id, $ammo, true ) ); ?>> <?php echo esc_html( $category->name ); ?></label><br>
+					<?php endforeach; ?>
+				</fieldset>
+				<p class="description"><?php echo esc_html__( 'Used only by the ammunition settings below. Leave all unchecked if you do not use them.', 'ffl-bridge-for-woocommerce' ); ?></p>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row"><label for="ffl_bridge_ammo_ffl_states"><?php echo esc_html__( 'Ammunition ships to a dealer in these states', 'ffl-bridge-for-woocommerce' ); ?></label></th>
+			<td>
+				<input type="text" id="ffl_bridge_ammo_ffl_states" name="<?php echo esc_attr( FFL_Bridge_Rules::AMMO_STATES_OPTION ); ?>" class="regular-text" value="<?php echo esc_attr( implode( ', ', $ammo_states ) ); ?>" placeholder="<?php echo esc_attr__( 'Two-letter codes, for example XX, YY', 'ffl-bridge-for-woocommerce' ); ?>" spellcheck="false">
+				<p class="description"><?php echo esc_html__( 'When ammunition ships to a state you list, the shopper must choose a transfer dealer, as for any dealer order. Empty by default; the plugin does not supply this list.', 'ffl-bridge-for-woocommerce' ); ?></p>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row"><?php echo esc_html__( 'State shipping rules', 'ffl-bridge-for-woocommerce' ); ?></th>
+			<td>
+				<table class="widefat ffl-bridge-rules-table">
+					<thead>
+						<tr>
+							<th scope="col"><?php echo esc_html__( 'Products', 'ffl-bridge-for-woocommerce' ); ?></th>
+							<th scope="col"><?php echo esc_html__( 'States', 'ffl-bridge-for-woocommerce' ); ?></th>
+							<th scope="col"><?php echo esc_html__( 'Message shown to the shopper (optional)', 'ffl-bridge-for-woocommerce' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php for ( $i = 0; $i < $rows; $i++ ) : ?>
+							<?php
+							$rule  = $rules[ $i ] ?? array(
+								'applies_to' => '',
+								'states'     => array(),
+								'message'    => '',
+								'category'   => 0,
+							);
+							$value = 'category' === $rule['applies_to'] ? 'category:' . $rule['category'] : $rule['applies_to'];
+							$name  = FFL_Bridge_Rules::RULES_OPTION . '[' . $i . ']';
+							?>
+							<tr>
+								<td>
+									<label class="screen-reader-text" for="ffl-bridge-rule-<?php echo esc_attr( (string) $i ); ?>"><?php echo esc_html__( 'Products', 'ffl-bridge-for-woocommerce' ); ?></label>
+									<select id="ffl-bridge-rule-<?php echo esc_attr( (string) $i ); ?>" name="<?php echo esc_attr( $name ); ?>[applies_to]">
+										<option value=""><?php echo esc_html__( 'No rule', 'ffl-bridge-for-woocommerce' ); ?></option>
+										<?php foreach ( $applies as $key => $label ) : ?>
+											<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $value, $key ); ?>><?php echo esc_html( $label ); ?></option>
+										<?php endforeach; ?>
+										<?php foreach ( $categories as $category ) : ?>
+											<option value="<?php echo esc_attr( 'category:' . $category->term_id ); ?>" <?php selected( $value, 'category:' . $category->term_id ); ?>>
+												<?php
+												/* translators: %s: product category name. */
+												echo esc_html( sprintf( __( 'Category: %s', 'ffl-bridge-for-woocommerce' ), $category->name ) );
+												?>
+											</option>
+										<?php endforeach; ?>
+									</select>
+								</td>
+								<td><input type="text" name="<?php echo esc_attr( $name ); ?>[states]" value="<?php echo esc_attr( implode( ', ', $rule['states'] ) ); ?>" size="14" spellcheck="false" aria-label="<?php echo esc_attr__( 'States', 'ffl-bridge-for-woocommerce' ); ?>"></td>
+								<td><input type="text" name="<?php echo esc_attr( $name ); ?>[message]" value="<?php echo esc_attr( $rule['message'] ); ?>" class="regular-text" maxlength="300" aria-label="<?php echo esc_attr__( 'Message', 'ffl-bridge-for-woocommerce' ); ?>"></td>
+							</tr>
+						<?php endfor; ?>
+					</tbody>
+				</table>
+				<p class="description">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %d: maximum number of rules. */
+							__( 'Block checkout when listed products ship to a listed state (up to %d rules; save to get more rows). A rule matches the shopper\'s shipping address, or billing address when there is no separate shipping address, and for products that use the dealer step also the selected dealer\'s state. Use %%s in the message for the state code. Without a message, shoppers see: "This store does not ship some items in your cart to XX. Remove them or use a different shipping address." Rules apply to United States addresses only and are checked again on the server when the order is placed.', 'ffl-bridge-for-woocommerce' ),
+							FFL_Bridge_Rules::MAX_RULES
+						)
+					);
+					?>
+				</p>
+			</td>
+		</tr>
+		<?php
+	}
+
+	/**
 	 * Render the settings page.
 	 *
 	 * @return void
@@ -962,6 +1172,13 @@ final class FFL_Bridge_Settings {
 						</td>
 					</tr>
 				</table>
+
+				<h2><?php echo esc_html__( 'Optional checkout features', 'ffl-bridge-for-woocommerce' ); ?></h2>
+				<p><?php echo esc_html__( 'Each feature below is off until you turn it on. Rules here are set by your store; FFL Bridge does not supply state lists or decide what your store may sell or ship.', 'ffl-bridge-for-woocommerce' ); ?></p>
+				<table class="form-table" role="presentation">
+					<?php self::render_optional_rows(); ?>
+				</table>
+				<p class="description ffl-bridge-legal-notice"><?php echo esc_html__( 'These settings support your workflow. They are not legal advice, a warranty, or a guarantee of transaction compliance. Confirm the rules that apply to each order before shipment.', 'ffl-bridge-for-woocommerce' ); ?></p>
 				<?php submit_button(); ?>
 			</form>
 
