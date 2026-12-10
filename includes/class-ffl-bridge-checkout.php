@@ -22,6 +22,8 @@ final class FFL_Bridge_Checkout {
 	private const SELECT_LIMIT      = 20;
 	private const SELECT_WINDOW     = 60;
 	private const ORDER_META_SCHEMA = '1';
+	public const MAP_OPTION         = 'ffl_bridge_map_view';
+	public const MAP_TILE_URL       = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 	/**
 	 * Store setting that asks FFL Bridge to email the selected dealer. Off
@@ -123,7 +125,9 @@ final class FFL_Bridge_Checkout {
 	 * transfer" anywhere, every cart product applies, so a fresh installation
 	 * fails safely until configured. Otherwise a product applies when it or its
 	 * variation is flagged, or it is in a selected category; a selected
-	 * category also covers all of its child categories.
+	 * category also covers all of its child categories. A store that lists
+	 * states for ammunition also routes ammunition headed to those states
+	 * through the dealer step. FFL_Bridge_Rules holds the classification.
 	 *
 	 * @return bool
 	 */
@@ -132,44 +136,11 @@ final class FFL_Bridge_Checkout {
 			return false;
 		}
 
-		$categories = get_option( 'ffl_bridge_categories', array() );
-		$categories = is_array( $categories ) ? array_values( array_filter( array_map( 'absint', $categories ) ) ) : array();
-		$flags      = FFL_Bridge_Product_Flags::any_flagged();
-		if ( empty( $categories ) && ! $flags ) {
-			return true;
-		}
-
+		$destination = FFL_Bridge_Rules::customer_destination();
 		foreach ( WC()->cart->get_cart() as $cart_item ) {
-			$product_id = isset( $cart_item['product_id'] ) ? absint( $cart_item['product_id'] ) : 0;
-			if ( 0 === $product_id ) {
-				continue;
-			}
-
+			$product_id   = isset( $cart_item['product_id'] ) ? absint( $cart_item['product_id'] ) : 0;
 			$variation_id = isset( $cart_item['variation_id'] ) ? absint( $cart_item['variation_id'] ) : 0;
-			if ( $flags && FFL_Bridge_Product_Flags::is_flagged( $product_id, $variation_id ) ) {
-				return true;
-			}
-
-			if ( empty( $categories ) ) {
-				continue;
-			}
-
-			$product_categories = wp_get_post_terms( $product_id, 'product_cat', array( 'fields' => 'ids' ) );
-			if ( is_wp_error( $product_categories ) ) {
-				continue;
-			}
-
-			// A selected parent category also covers its child categories, so
-			// a product in Firearms > Rifles applies when Firearms is selected.
-			$covered = array();
-			foreach ( array_map( 'absint', $product_categories ) as $term_id ) {
-				$covered[] = $term_id;
-				foreach ( get_ancestors( $term_id, 'product_cat', 'taxonomy' ) as $ancestor ) {
-					$covered[] = absint( $ancestor );
-				}
-			}
-
-			if ( array_intersect( $categories, $covered ) ) {
+			if ( FFL_Bridge_Rules::item_uses_dealer( $product_id, $destination, $variation_id ) ) {
 				return true;
 			}
 		}
@@ -204,24 +175,77 @@ final class FFL_Bridge_Checkout {
 	 * @return void
 	 */
 	public static function enqueue_scripts(): void {
-		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || is_order_received_page() || ! self::cart_requires_ffl() ) {
+		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || is_order_received_page() || ! ( self::cart_requires_ffl() || FFL_Bridge_Rules::cart_may_route_ammo() ) ) {
 			return;
 		}
 
+		$map = self::register_map_assets();
 		wp_enqueue_style(
 			'ffl-bridge-checkout',
 			FFL_BRIDGE_PLUGIN_URL . 'assets/css/checkout.css',
-			array(),
+			$map,
 			FFL_BRIDGE_VERSION
 		);
 		wp_enqueue_script(
 			'ffl-bridge-checkout',
 			FFL_BRIDGE_PLUGIN_URL . 'assets/js/checkout.js',
-			array( 'jquery' ),
+			array_merge( array( 'jquery' ), $map ),
 			FFL_BRIDGE_VERSION,
 			true
 		);
 		wp_localize_script( 'ffl-bridge-checkout', 'fflBridgeData', self::get_frontend_config() );
+	}
+
+	/**
+	 * Whether the store turned on the dealer map. Off unless saved as yes.
+	 *
+	 * @return bool
+	 */
+	public static function map_enabled(): bool {
+		return 'yes' === get_option( self::MAP_OPTION, 'no' );
+	}
+
+	/**
+	 * Register the Leaflet build bundled with the plugin when the map is on.
+	 *
+	 * Leaflet is never loaded from a CDN. Its stylesheet finds the marker
+	 * images relative to itself, inside assets/vendor/leaflet/images.
+	 *
+	 * @return array<int, string> Handles the checkout script and style depend on.
+	 */
+	public static function register_map_assets(): array {
+		if ( ! self::map_enabled() ) {
+			return array();
+		}
+
+		wp_register_style( 'ffl-bridge-leaflet', FFL_BRIDGE_PLUGIN_URL . 'assets/vendor/leaflet/leaflet.css', array(), '1.9.4' );
+		wp_register_script( 'ffl-bridge-leaflet', FFL_BRIDGE_PLUGIN_URL . 'assets/vendor/leaflet/leaflet.js', array(), '1.9.4', true );
+		return array( 'ffl-bridge-leaflet' );
+	}
+
+	/**
+	 * Map settings for the browser. Tiles load from OpenStreetMap in the
+	 * shopper's browser, so the readme and privacy text disclose it.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function map_config(): array {
+		/**
+		 * Filter the map tile URL template. Must be an https URL; another tile
+		 * provider needs its own disclosure in the store's privacy policy.
+		 *
+		 * @param string $url Tile URL template with {z}, {x}, and {y}.
+		 */
+		$tile_url = apply_filters( 'ffl_bridge_map_tile_url', self::MAP_TILE_URL );
+		$tile_url = is_string( $tile_url ) && str_starts_with( $tile_url, 'https://' ) ? $tile_url : self::MAP_TILE_URL;
+
+		return array(
+			'enabled'     => true,
+			'tileUrl'     => $tile_url,
+			'attribution' => '&copy; <a href="https://www.openstreetmap.org/copyright">' . esc_html__( 'OpenStreetMap contributors', 'ffl-bridge-for-woocommerce' ) . '</a>',
+			'maxZoom'     => 19,
+			'label'       => esc_html__( 'Map of dealer search results. The list below has the same dealers.', 'ffl-bridge-for-woocommerce' ),
+		);
 	}
 
 	/**
@@ -231,17 +255,24 @@ final class FFL_Bridge_Checkout {
 	 * @return void
 	 */
 	public static function render_classic_selector( mixed $checkout = null ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
-		if ( ! self::cart_requires_ffl() ) {
+		$requires = self::cart_requires_ffl();
+		$routing  = FFL_Bridge_Rules::cart_may_route_ammo();
+		if ( ! $requires && ! $routing ) {
 			return;
 		}
 
-		echo '<div class="ffl-bridge-section">';
+		// An ammunition cart may need a dealer once the shopper picks a listed
+		// state, so the step is rendered hidden and checkout.js shows it.
+		echo $routing ? '<div class="ffl-bridge-section" data-ffl-bridge-routing="ammo"' . ( $requires ? '' : ' hidden' ) . '>' : '<div class="ffl-bridge-section">';
 		echo '<h3>' . esc_html__( 'Select a transfer dealer', 'ffl-bridge-for-woocommerce' );
-		if ( self::selection_is_required() ) {
+		if ( self::selection_is_required() || ( $routing && 'yes' === get_option( 'ffl_bridge_required', 'yes' ) ) ) {
 			echo ' <span class="ffl-bridge-required" aria-hidden="true">*</span><span class="screen-reader-text">' . esc_html__( 'Required', 'ffl-bridge-for-woocommerce' ) . '</span>';
 		}
 		echo '</h3>';
 		echo '<p>' . esc_html__( 'Search for a dealer, then contact that dealer to confirm current licensing, transfer acceptance, fees, and shipment instructions.', 'ffl-bridge-for-woocommerce' ) . '</p>';
+		if ( FFL_Bridge_Split::cart_is_split() ) {
+			echo '<p class="ffl-bridge-split-notice">' . esc_html( FFL_Bridge_Split::shopper_line() ) . '</p>';
+		}
 		echo '<div class="ffl-bridge-selector" data-ffl-bridge-selector></div>';
 		echo '<noscript><p class="woocommerce-error">' . esc_html__( 'JavaScript is required to select a transfer dealer.', 'ffl-bridge-for-woocommerce' ) . '</p></noscript>';
 		echo FFL_Bridge_Store_Pickup::state_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup with a 0 or 1 attribute.
@@ -257,7 +288,7 @@ final class FFL_Bridge_Checkout {
 		$selection = self::get_current_selection();
 		$dealer    = is_array( $selection ) && isset( $selection['dealer'] ) && is_array( $selection['dealer'] ) ? self::public_dealer( $selection['dealer'] ) : null;
 
-		return array(
+		$config = array(
 			'enabled'      => self::cart_requires_ffl(),
 			'configured'   => FFL_Bridge_API_Client::is_configured(),
 			'required'     => self::selection_is_required(),
@@ -304,6 +335,22 @@ final class FFL_Bridge_Checkout {
 				'shipToDealerNote' => esc_html__( 'This order ships to your selected transfer dealer. To change the shipping address, choose a different dealer.', 'ffl-bridge-for-woocommerce' ),
 			),
 		);
+
+		// Settings that are off add no keys, so existing stores get the same config.
+		if ( self::map_enabled() ) {
+			$config['map'] = self::map_config();
+		}
+		if ( FFL_Bridge_Split::cart_is_split() ) {
+			$config['split'] = array( 'notice' => FFL_Bridge_Split::shopper_line() );
+		}
+		if ( FFL_Bridge_Rules::cart_may_route_ammo() ) {
+			$config['ammoRouting'] = array(
+				'states'   => FFL_Bridge_Rules::get_ammo_dealer_states(),
+				'required' => 'yes' === get_option( 'ffl_bridge_required', 'yes' ),
+			);
+		}
+
+		return $config;
 	}
 
 	/**
@@ -1253,7 +1300,7 @@ final class FFL_Bridge_Checkout {
 	 * @return array<string, mixed>
 	 */
 	private static function public_dealer( array $dealer ): array {
-		return array(
+		$public = array(
 			'name'           => (string) ( $dealer['name'] ?? '' ),
 			'address'        => (string) ( $dealer['address'] ?? '' ),
 			'city'           => (string) ( $dealer['city'] ?? '' ),
@@ -1264,6 +1311,13 @@ final class FFL_Bridge_Checkout {
 			'followUp'       => 'verified' === FFL_Bridge_Network::follow_up_state( $dealer ) ? '' : FFL_Bridge_Network::follow_up_state( $dealer ),
 			'transferStatus' => is_string( $dealer['transfer_status'] ?? null ) ? $dealer['transfer_status'] : '',
 		);
+
+		if ( self::map_enabled() && is_float( $dealer['latitude'] ?? null ) && is_float( $dealer['longitude'] ?? null ) ) {
+			$public['latitude']  = $dealer['latitude'];
+			$public['longitude'] = $dealer['longitude'];
+		}
+
+		return $public;
 	}
 
 	/**

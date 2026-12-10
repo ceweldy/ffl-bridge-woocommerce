@@ -195,6 +195,46 @@
 		updateCheckout();
 	}
 
+	function hasCoordinates( dealer ) {
+		return typeof dealer.latitude === 'number' && typeof dealer.longitude === 'number';
+	}
+
+	// Draws the optional dealer map with the Leaflet build bundled in the
+	// plugin. The list stays the accessible way to choose; a marker only moves
+	// focus to its dealer. Returns the Leaflet map so it can be removed.
+	function drawMap( container, dealers, cards, config ) {
+		var L = window.L;
+		var points = [];
+		var map = L.map( container, { scrollWheelZoom: false } );
+		L.tileLayer( config.map.tileUrl, { attribution: config.map.attribution, maxZoom: config.map.maxZoom } ).addTo( map );
+
+		dealers.forEach( function ( dealer, index ) {
+			if ( ! hasCoordinates( dealer ) ) {
+				return;
+			}
+			var latlng = [ dealer.latitude, dealer.longitude ];
+			points.push( latlng );
+			L.marker( latlng, { title: dealer.name || '', alt: dealer.name || '', keyboard: true } )
+				.addTo( map )
+				.on( 'click', function () {
+					cards.forEach( function ( card ) {
+						card.classList.toggle( 'is-highlighted', card === cards[ index ] );
+					} );
+					var target = cards[ index ].querySelector( '.ffl-bridge-select' ) || cards[ index ];
+					if ( target === cards[ index ] ) {
+						target.tabIndex = -1;
+					}
+					if ( typeof target.scrollIntoView === 'function' ) {
+						target.scrollIntoView( { block: 'nearest' } );
+					}
+					target.focus();
+				} );
+		} );
+
+		map.fitBounds( L.latLngBounds( points ), { padding: [ 24, 24 ], maxZoom: 13 } );
+		return map;
+	}
+
 	function mount( root, suppliedConfig ) {
 		if ( ! root || root.dataset.fflBridgeMounted === 'true' ) {
 			return;
@@ -355,8 +395,17 @@
 
 			var results = element( 'div', 'ffl-bridge-results' );
 			results.setAttribute( 'aria-live', 'polite' );
+			var map = null;
+
+			function clearMap() {
+				if ( map ) {
+					map.remove();
+					map = null;
+				}
+			}
 
 			function renderResults( dealers, notice ) {
+				clearMap();
 				results.replaceChildren();
 				if ( notice ) {
 					var noticeBox = element( 'p', 'ffl-bridge-notice', notice );
@@ -371,8 +420,18 @@
 					return;
 				}
 
+				var cards = [];
+				var mapContainer = null;
+				if ( config.map && config.map.enabled && window.L && dealers.some( hasCoordinates ) ) {
+					mapContainer = element( 'div', 'ffl-bridge-map' );
+					mapContainer.setAttribute( 'role', 'region' );
+					mapContainer.setAttribute( 'aria-label', config.map.label || 'Map of dealer search results' );
+					results.appendChild( mapContainer );
+				}
+
 				dealers.forEach( function ( dealer ) {
 					var card = element( 'article', 'ffl-bridge-result' );
+					cards.push( card );
 					appendBadges( card, dealer, config );
 					appendDealerDetails( card, dealer, true, config );
 
@@ -402,6 +461,7 @@
 								if ( config.shipTo ) {
 									lockShipping( config.shipTo, shipNote );
 								}
+								clearMap();
 								root.dispatchEvent( new CustomEvent( 'ffl-bridge-selection-changed', { bubbles: true, detail: { dealer: selected, shipTo: config.shipTo } } ) );
 								render();
 							} )
@@ -414,6 +474,16 @@
 					card.appendChild( selectButton );
 					results.appendChild( card );
 				} );
+
+				if ( mapContainer ) {
+					try {
+						map = drawMap( mapContainer, dealers, cards, config );
+					} catch {
+						// A map failure must never block choosing from the list.
+						mapContainer.remove();
+						map = null;
+					}
+				}
 			}
 
 			form.addEventListener( 'submit', function ( event ) {
@@ -424,6 +494,7 @@
 
 				searchButton.disabled = true;
 				searchButton.textContent = message( config, 'searching', 'Searching…' );
+				clearMap();
 				results.replaceChildren();
 				setStatus( message( config, 'searching', 'Searching…' ), '' );
 				var fields = { zip: zip.value, radius: radius.value };
@@ -450,11 +521,38 @@
 		render();
 	}
 
+	// Whether ammunition must go to a dealer for this address. The server
+	// checks the same store list again when the order is placed.
+	function routesToDealer( routing, country, state ) {
+		return !! routing && Array.isArray( routing.states ) && country === 'US' && routing.states.indexOf( String( state || '' ).toUpperCase() ) !== -1;
+	}
+
+	function fieldValue( id ) {
+		var field = document.getElementById( id );
+		return field ? field.value : '';
+	}
+
+	// Classic checkout: show the dealer step for an ammunition cart while
+	// the destination (shipping address, else billing) is a listed state.
+	function updateClassicRouting() {
+		var config = window.fflBridgeData || {};
+		if ( ! config.ammoRouting ) {
+			return;
+		}
+		var different = document.getElementById( 'ship-to-different-address-checkbox' );
+		var prefix = different && different.checked ? 'shipping_' : 'billing_';
+		var active = config.enabled || routesToDealer( config.ammoRouting, fieldValue( prefix + 'country' ), fieldValue( prefix + 'state' ) );
+		document.querySelectorAll( '[data-ffl-bridge-routing="ammo"]' ).forEach( function ( section ) {
+			section.hidden = ! active;
+		} );
+	}
+
 	function mountClassicSelectors() {
 		var config = window.fflBridgeData || {};
 		document.querySelectorAll( '[data-ffl-bridge-selector]' ).forEach( function ( root ) {
 			mount( root, config );
 		} );
+		updateClassicRouting();
 	}
 
 	// Classic checkout refreshes .ffl-bridge-pickup-state after every order
@@ -469,8 +567,22 @@
 		}
 	}
 
-	window.FFLBridgeCheckout = { mount: mount, syncPickup: syncPickup };
+	window.FFLBridgeCheckout = { mount: mount, syncPickup: syncPickup, routesToDealer: routesToDealer };
 	document.addEventListener( 'DOMContentLoaded', mountClassicSelectors );
+	// Split shipments: the dealer shipment's address follows the selection,
+	// so classic checkout recalculates shipping rates when it changes.
+	document.addEventListener( 'ffl-bridge-selection-changed', function () {
+		var config = window.fflBridgeData || {};
+		if ( config.split && window.jQuery ) {
+			window.jQuery( document.body ).trigger( 'update_checkout' );
+		}
+	} );
+	document.addEventListener( 'change', function ( event ) {
+		var id = event.target && event.target.id;
+		if ( /^(billing|shipping)_(state|country)$/.test( id || '' ) || id === 'ship-to-different-address-checkbox' ) {
+			updateClassicRouting();
+		}
+	} );
 	if ( window.jQuery ) {
 		window.jQuery( document.body ).on( 'updated_checkout', function () {
 			mountClassicSelectors();

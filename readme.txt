@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 8.3
 WC requires at least: 10.8
 WC tested up to: 10.9
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,15 @@ Create your free account at [fflbridge.com/signup](https://www.fflbridge.com/sig
 * An admin notice and settings table show ZIP areas where shoppers found no confirmed dealer.
 * A connection test reports dealer coverage for any ZIP code and radius.
 
+**Optional checkout features (each off until you turn it on)**
+
+* Dealer map: shows search results on a map above the dealer list, in classic checkout and the Checkout Block. The map library (Leaflet) ships inside the plugin; map images come from OpenStreetMap.
+* State shipping rules: block products that use the dealer step, ammunition, all products, or one category from shipping to states you list, with your own message. Checked on the server for classic checkout and the Checkout Block.
+* Ammunition to a dealer: list states where ammunition orders must go through the dealer step. The plugin supplies no state lists; your store decides every rule.
+* PO Box block: on orders with an item that uses the dealer step, ask for a street address instead of a PO Box in the billing or shipping address.
+* Name match: on those orders, require the shipping name to match the billing name. It compares names only and does not verify identity.
+* Split mixed carts: when a cart has dealer items and other items, checkout shows two shipments, "Ships to your transfer dealer" and "Ships to you", each rated by your shipping methods, in classic checkout and the Checkout Block. Shoppers see one line explaining the split, and the order screen shows which items go where.
+
 **Also included**
 
 * Classic checkout and the WooCommerce Checkout Block
@@ -66,7 +75,7 @@ Create your free account at [fflbridge.com/signup](https://www.fflbridge.com/sig
 * High-Performance Order Storage (HPOS) compatibility
 * The FFL Bridge API key stays on your server and is never sent to the browser
 
-This plugin records dealer details for your fulfillment workflow and, when "Use the chosen dealer as the shipping address" is on, sets the order's shipping address to that dealer. It does not create shipping labels, contact dealers itself (the optional dealer notice is sent by FFL Bridge), send orders or documents to dealers, arrange transfers, decide which products legally require a transfer, or guarantee legal compliance. The eZ Check link opens ATF's site; the plugin does not check licenses with ATF itself.
+This plugin records dealer details for your fulfillment workflow and, when "Use the chosen dealer as the shipping address" is on, sets the order's shipping address to that dealer. With "Split mixed carts" on and a cart that also has items shipping to the customer, the order keeps the customer's address instead: the dealer shipment is rated to the dealer and the dealer is recorded on that shipment's shipping line. It does not create shipping labels, contact dealers itself (the optional dealer notice is sent by FFL Bridge), send orders or documents to dealers, arrange transfers, decide which products legally require a transfer, supply or update state restriction lists, or guarantee legal compliance. State rules apply only the states and products your store enters. The eZ Check link opens ATF's site; the plugin does not check licenses with ATF itself.
 
 == External services ==
 
@@ -88,9 +97,15 @@ Unless the store turns on the dealer notice, the plugin does not send shopper na
 Copies downloaded from fflbridge.com, not the copy from WordPress.org, also check `https://fflbridge.com/api/plugins/woocommerce/update` for new versions when WordPress checks for plugin updates (at most every 12 hours, or every hour after a failed check), and download the update package from fflbridge.com when an administrator installs an update. That check sends only the plugin version in its user agent and standard request headers; it sends no API key, store data, or shopper data.
 <!-- self-hosted-only:end -->
 
+**OpenStreetMap map tiles (only when the store turns on the dealer map)**: the shopper's browser, not your server, loads map images from `https://tile.openstreetmap.org`, operated by the OpenStreetMap Foundation. Each image request sends the shopper's IP address, standard browser headers (including the referring page), and the map area and zoom level being shown. No API key, order data, or shopper details are sent. With the map off, nothing is loaded from OpenStreetMap. OpenStreetMap [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/), [Terms of Use](https://osmfoundation.org/wiki/Terms_of_Use), and [Privacy Policy](https://osmfoundation.org/wiki/Privacy_Policy). Map data (c) OpenStreetMap contributors, available under the Open Database License.
+
 Stored in WordPress: search results are cached for up to five minutes; the current selection is kept in the WooCommerce session, with the shopper's own shipping address while a dealer address replaces it; dealer details are saved on the order, and with "Use the chosen dealer as the shipping address" the order's shipping address is the dealer's; with "List a returning customer's last dealer first" on, a logged-in customer's last dealer's FFL Bridge identifier is saved in their user account (included in the WordPress personal data export and erase tools); and when a search finds no confirmed dealer, the first three digits of the ZIP code, the radius, and counts are kept for up to 31 days (30 days per search, kept by day) so administrators can see coverage gaps.
 
 FFL Bridge [Terms of Service](https://www.fflbridge.com/terms) and [Privacy Policy](https://www.fflbridge.com/privacy).
+
+= Bundled libraries =
+
+The dealer map uses [Leaflet](https://leafletjs.com) 1.9.4, bundled unmodified in `assets/vendor/leaflet/` under the BSD 2-Clause License (see `assets/vendor/leaflet/LICENSE`). It is loaded only when the dealer map is on.
 
 = Legal and fulfillment notice =
 
@@ -170,7 +185,7 @@ The plugin does not decide which products legally require a transfer; your store
 
 = Does selecting a dealer change the shipping address? =
 
-Yes, when "Use the chosen dealer as the shipping address" is on. It is on for new installs; stores that installed an earlier version keep the shopper's address and see an admin notice offering it. When on, selecting a dealer fills the shipping address with the dealer's premises address and name and locks those fields, on classic checkout and the Checkout Block. When the order is placed, the shipping address is set again from the dealer record FFL Bridge returns, so an address typed or changed in the browser is not used. The shipping first and last name stay the shopper's and billing is not changed. Carts without an item that needs a dealer keep the shopper's address. In a cart with both kinds of items, the whole order ships to the dealer. In-store pickup orders are not changed. When the setting is off, the dealer is saved as order details only.
+Yes, when "Use the chosen dealer as the shipping address" is on. It is on for new installs; stores that installed an earlier version keep the shopper's address and see an admin notice offering it. When on, selecting a dealer fills the shipping address with the dealer's premises address and name and locks those fields, on classic checkout and the Checkout Block. When the order is placed, the shipping address is set again from the dealer record FFL Bridge returns, so an address typed or changed in the browser is not used. The shipping first and last name stay the shopper's and billing is not changed. Carts without an item that needs a dealer keep the shopper's address. In a cart with both kinds of items, the whole order ships to the dealer, unless "Split mixed carts" is on: then the order keeps the shopper's shipping address, the dealer shipment is rated to the dealer's address, and the dealer is recorded on that shipment's shipping line. In-store pickup orders are not changed. When the setting is off, the dealer is saved as order details only.
 
 = Can I change the dealer after the order is placed? =
 
@@ -183,6 +198,14 @@ Add its license number to "Dealers to hide (blocklist)" in WooCommerce > FFL Bri
 = Does in-store pickup need a dealer? =
 
 If your store holds an FFL, enter its license number under "Store FFL for in-store pickup". When a shopper chooses a local pickup shipping method for an order that needs a dealer, your store is saved as the transfer dealer and the shopper does not choose one. If FFL Bridge cannot re-check your store's listing at checkout, the order is not placed, so the shopper can choose another shipping method.
+
+= What happens when a cart has dealer items and other items? =
+
+By default the whole order uses the dealer step and ships as one shipment, to the dealer when "Use the chosen dealer as the shipping address" is on. With "Split mixed carts" on, checkout shows two shipments, each rated by your shipping methods: dealer items to the selected dealer and everything else to the customer's address.
+
+= Does the plugin know which states restrict firearms or ammunition? =
+
+No. The plugin ships with no state lists and gives no legal guidance. Your store enters every state rule and ammunition state, and the plugin applies only what you enter.
 
 = Does a selectable dealer guarantee I can ship the order? =
 
@@ -208,6 +231,13 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 4. Settings for dealer selection mode and the license copy email and fax.
 
 == Changelog ==
+
+= 1.4.0 =
+
+* Optional mixed-cart split (off by default): dealer items and other items become two shipments, "Ships to your transfer dealer" and "Ships to you", each rated by the store's shipping methods in classic checkout and the Checkout Block. Shoppers see one line about the split; the order screen, thank-you page, My Account and emails show it.
+* Optional PO Box block and optional billing and shipping name match for orders with items that use the dealer step (both off by default), checked on the server in classic checkout and the Store API.
+* Optional state shipping rules (none by default): block products that use the dealer step, ammunition, all products, or one category by destination state with a store message, checked on the server in classic checkout and the Store API. An optional state list sends ammunition orders to those states through the dealer step. The plugin ships no state lists.
+* Optional dealer map (off by default): search results appear on a map above the dealer list in classic checkout and the Checkout Block. Leaflet is bundled in the plugin, map images load from OpenStreetMap, and the readme and suggested privacy text disclose it.
 
 = 1.3.0 =
 
@@ -254,6 +284,10 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 * Initial proof-of-concept release.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+
+Adds optional checkout features: a dealer map, state shipping rules, ammunition routing to dealers, a PO Box block, name match, and split shipments for mixed carts. All are off until you turn them on; existing checkouts do not change.
 
 = 1.3.0 =
 

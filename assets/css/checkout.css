@@ -236,3 +236,23 @@ body.ffl-bridge-ship-to-dealer .wc-block-checkout__shipping-fields .wc-block-com
 	width: 100%;
 	box-sizing: border-box;
 }
+
+.ffl-bridge-map {
+	height: 280px;
+	margin: 0 0 12px;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	z-index: 0;
+}
+
+.ffl-bridge-result.is-highlighted {
+	outline: 2px solid #2271b1;
+	outline-offset: 2px;
+}
+
+.ffl-bridge-split-notice {
+	padding: 0.5rem 0.75rem;
+	border-left: 4px solid #2271b1;
+	background: #f0f6fc;
+	color: #1e1e1e;
+}

@@ -12,14 +12,42 @@
 	var OrderMeta = wc.blocksCheckout.ExperimentalOrderMeta;
 	var config = wc.wcSettings.getSetting( 'ffl-bridge_data', {} );
 
-	if ( ! OrderMeta || ! config.enabled ) {
+	if ( ! OrderMeta || ! ( config.enabled || config.ammoRouting ) ) {
 		return;
 	}
 
+	// For an ammunition cart, show the dealer step while the shipping state
+	// is on the store's list. The server checks again at order time.
+	function routingActive() {
+		if ( config.enabled || ! wp.data || typeof wp.data.useSelect !== 'function' ) {
+			return !! config.enabled;
+		}
+		var address = wp.data.useSelect( function ( select ) {
+			var store = select( 'wc/store/cart' );
+			var customer = store && store.getCustomerData ? store.getCustomerData() : {};
+			return customer.shippingAddress || {};
+		} );
+		return window.FFLBridgeCheckout.routesToDealer( config.ammoRouting, address.country, address.state );
+	}
+
 	function DealerSelector() {
+		if ( ! routingActive() ) {
+			return null;
+		}
+		var required = config.required || ( ! config.enabled && config.ammoRouting && config.ammoRouting.required );
+
 		function mountSelector( root ) {
-			if ( root ) {
-				window.FFLBridgeCheckout.mount( root, config );
+			if ( ! root ) {
+				return;
+			}
+			window.FFLBridgeCheckout.mount( root, config );
+			// Split shipments: recalculate the cart so the dealer shipment is
+			// rated to the newly selected dealer.
+			if ( config.split && ! root.dataset.fflBridgeSplitListener && typeof wc.blocksCheckout.extensionCartUpdate === 'function' ) {
+				root.dataset.fflBridgeSplitListener = 'true';
+				root.addEventListener( 'ffl-bridge-selection-changed', function () {
+					wc.blocksCheckout.extensionCartUpdate( { namespace: 'ffl-bridge', data: {} } );
+				} );
 			}
 		}
 
@@ -29,8 +57,9 @@
 			createElement(
 				'div',
 				{ className: 'ffl-bridge-section' },
-				createElement( 'h3', null, config.required ? config.messages.heading + ' *' : config.messages.heading ),
+				createElement( 'h3', null, required ? config.messages.heading + ' *' : config.messages.heading ),
 				createElement( 'p', null, config.messages.description ),
+				config.split ? createElement( 'p', { className: 'ffl-bridge-split-notice' }, config.split.notice ) : null,
 				createElement( 'div', { className: 'ffl-bridge-selector', ref: mountSelector } )
 			)
 		);

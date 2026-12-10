@@ -68,8 +68,14 @@ final class FFL_Bridge_Ship_To_Dealer {
 	 * @return bool
 	 */
 	public static function applies(): bool {
-		// In-store pickup has no shipping address to replace.
-		return self::enabled() && FFL_Bridge_Checkout::cart_requires_ffl() && ! FFL_Bridge_Store_Pickup::active();
+		// In-store pickup has no shipping address to replace. A cart that
+		// "Split mixed carts" splits keeps the customer's address: its
+		// customer package ships there, and the dealer package is rated to the
+		// dealer through FFL_Bridge_Split.
+		return self::enabled()
+			&& FFL_Bridge_Checkout::cart_requires_ffl()
+			&& ! FFL_Bridge_Store_Pickup::active()
+			&& ! ( class_exists( 'FFL_Bridge_Split' ) && FFL_Bridge_Split::cart_is_split() );
 	}
 
 	/**
@@ -312,6 +318,12 @@ final class FFL_Bridge_Ship_To_Dealer {
 	 */
 	public static function apply_to_order( WC_Order $order, array $dealer, bool $staff_change = false ): void {
 		if ( $staff_change ? ! self::enabled() : ! self::applies() ) {
+			return;
+		}
+
+		// An order split at checkout ships its customer package to the
+		// customer, so a later dealer change does not replace that address.
+		if ( $staff_change && class_exists( 'FFL_Bridge_Split' ) && null !== FFL_Bridge_Split::order_split( $order ) ) {
 			return;
 		}
 
