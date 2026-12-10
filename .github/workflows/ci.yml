@@ -61,6 +61,9 @@ jobs:
       - name: Unit tests under the dependency-free runner
         run: php tests/run.php
 
+      - name: Standalone checkout tests (Phase B)
+        run: for test in tests/standalone/*-test.php; do php "$test"; done
+
       - name: Check JavaScript syntax
         run: find assets/js .github/scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
 

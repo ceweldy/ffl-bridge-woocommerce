@@ -18,6 +18,7 @@ composer validate --strict
 composer install --no-interaction --no-progress --prefer-dist
 composer audit --locked --no-interaction
 composer check
+for test in tests/standalone/*-test.php; do php "$test"; done
 find assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
 bash -n bin/build-release.sh'''
 
