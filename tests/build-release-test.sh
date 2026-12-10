@@ -36,6 +36,7 @@ check_assets() {
 	done < <(grep -RhoE "FFL_BRIDGE_PLUGIN_URL \. '[^']+'" "${dir}" --include='*.php' | sed -E "s/.*'([^']+)'/\1/" | sort -u)
 	while IFS= read -r css; do
 		while IFS= read -r image; do
+			[[ "${image}" == \#* || "${image}" == data:* ]] && continue
 			[[ -f "$(dirname "${css}")/${image}" ]] || fail "${label} build is missing ${image} used by ${css#"${dir}/"}"
 		done < <(grep -oE 'url\((["'"'"']?)[^)"'"'"':]+\1\)' "${css}" | sed -E "s/url\([\"']?([^)\"']+)[\"']?\)/\1/" | sort -u)
 	done < <(find "${dir}/assets" -name '*.css')
