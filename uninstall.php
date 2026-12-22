@@ -39,3 +39,4 @@ delete_metadata( 'user', 0, 'ffl_bridge_coverage_dismissed', '', true );
 delete_metadata( 'user', 0, '_ffl_bridge_last_dealer_id', '', true );
 delete_post_meta_by_key( '_ffl_bridge_requires_ffl' );
 delete_option( 'ffl_bridge_settings_version' );
+delete_option( 'ffl_bridge_state_pricing' );

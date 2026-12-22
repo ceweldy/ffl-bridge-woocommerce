@@ -41,8 +41,18 @@ final class ApiClientTest extends FFL_Bridge_TestCase {
 		$this->assertTrue( $dealer['accepts_transfers'] );
 		$this->assertTrue( $dealer['is_active'] );
 		$this->assertArrayNotHasKey( 'email', $dealer );
-		$this->assertArrayNotHasKey( 'latitude', $dealer );
-		$this->assertArrayNotHasKey( 'longitude', $dealer );
+		// 1.4.0 keeps validated coordinates for the optional dealer map; they
+		// reach the browser only when the map is on (map-view-test.php).
+		$this->assertSame( 28.0, $dealer['latitude'] );
+		$this->assertSame( -81.0, $dealer['longitude'] );
+	}
+
+	public function test_normalize_dealer_drops_out_of_range_coordinates(): void {
+		$dealer = FFL_Bridge_API_Client::normalize_dealer( $this->validDealer( array( 'latitude' => 120.0, 'longitude' => -81.0 ) ) );
+
+		$this->assertIsArray( $dealer );
+		$this->assertNull( $dealer['latitude'] );
+		$this->assertNull( $dealer['longitude'] );
 	}
 
 	public function test_business_name_is_used_when_trade_name_is_empty(): void {

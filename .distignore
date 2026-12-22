@@ -15,14 +15,14 @@ composer.json
 composer.lock
 dist/***
 docs/***
-node_modules/***
+/node_modules/***
 package.json
 package-lock.json
 phpcs.xml.dist
 phpunit.xml.dist
 phpunit.integration.xml.dist
 tests/***
-vendor/***
+/vendor/***
 .phpunit.cache/***
 CHANGELOG.md
 CONTRIBUTING.md

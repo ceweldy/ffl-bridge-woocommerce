@@ -91,7 +91,7 @@ jobs:
           wporg="dist/${PLUGIN_SLUG}-${version}-wporg.zip"
           for artifact in "${self}" "${wporg}"; do
             unzip -tq "${artifact}"
-            if unzip -Z1 "${artifact}" | grep -E '(^|/)(\.distignore|\.git|\.github|\.wordpress-org|bin|docs|tests|vendor|composer\.(json|lock)|php(cs|unit)\.xml\.dist|CHANGELOG\.md|Jenkinsfile|CONTRIBUTING\.md|README\.md|SECURITY\.md)(/|$)'; then
+            if unzip -Z1 "${artifact}" | grep -E '^[^/]+/(\.distignore|\.git|\.github|\.wordpress-org|bin|docs|tests|vendor|composer\.(json|lock)|php(cs|unit)\.xml\.dist|CHANGELOG\.md|Jenkinsfile|CONTRIBUTING\.md|README\.md|SECURITY\.md)(/|$)'; then
               echo "${artifact} contains a development-only path." >&2
               exit 1
             fi

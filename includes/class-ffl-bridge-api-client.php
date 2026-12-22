@@ -776,6 +776,23 @@ final class FFL_Bridge_API_Client {
 			'is_active'         => ! array_key_exists( 'isActive', $raw ) || true === $raw['isActive'],
 			'checkout_eligible' => array_key_exists( 'checkoutEligible', $raw ) ? true === $raw['checkoutEligible'] : null,
 			'transfer_status'   => in_array( $raw['transferStatus'] ?? null, array( 'confirmed', 'merchant_confirmed', 'declined', 'unconfirmed' ), true ) ? $raw['transferStatus'] : null,
+		) + self::coordinates( $raw['latitude'] ?? null, $raw['longitude'] ?? null );
+	}
+
+	/**
+	 * Keep a dealer's map position only when both values are in range.
+	 *
+	 * @param mixed $latitude Raw latitude.
+	 * @param mixed $longitude Raw longitude.
+	 * @return array{latitude: float|null, longitude: float|null}
+	 */
+	public static function coordinates( mixed $latitude, mixed $longitude ): array {
+		$valid = is_numeric( $latitude ) && is_numeric( $longitude )
+			&& abs( (float) $latitude ) <= 90 && abs( (float) $longitude ) <= 180;
+
+		return array(
+			'latitude'  => $valid ? round( (float) $latitude, 6 ) : null,
+			'longitude' => $valid ? round( (float) $longitude, 6 ) : null,
 		);
 	}
 
