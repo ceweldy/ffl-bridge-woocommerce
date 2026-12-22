@@ -43,7 +43,7 @@
 			window.FFLBridgeCheckout.mount( root, config );
 			// Split shipments: recalculate the cart so the dealer shipment is
 			// rated to the newly selected dealer.
-			if ( config.split && ! root.dataset.fflBridgeSplitListener && typeof wc.blocksCheckout.extensionCartUpdate === 'function' ) {
+			if ( ( config.split || config.statePricing ) && ! config.shipToDealer && ! root.dataset.fflBridgeSplitListener && typeof wc.blocksCheckout.extensionCartUpdate === 'function' ) {
 				root.dataset.fflBridgeSplitListener = 'true';
 				root.addEventListener( 'ffl-bridge-selection-changed', function () {
 					wc.blocksCheckout.extensionCartUpdate( { namespace: 'ffl-bridge', data: {} } );

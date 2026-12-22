@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 8.3
 WC requires at least: 10.8
 WC tested up to: 10.9
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -231,6 +231,12 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 4. Settings for dealer selection mode and the license copy email and fax.
 
 == Changelog ==
+
+= 1.5.0 =
+
+* Use the global toggle to turn on state price adjustments. They are off by default. Set a default fee or discount and override it for any of the 50 US states.
+* Choose "Once per order" or "Per FFL item". Checkout uses the selected dealer’s state first and falls back to the shopper’s shipping state.
+* The WooCommerce settings screen now uses FFL Bridge branding.
 
 = 1.4.0 =
 

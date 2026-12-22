@@ -301,6 +301,7 @@ final class FFL_Bridge_Checkout {
 			'shipToDealer' => FFL_Bridge_Ship_To_Dealer::applies(),
 			'nameFilter'   => self::name_filter_enabled(),
 			'pickupActive' => FFL_Bridge_Store_Pickup::active(),
+			'statePricing' => FFL_Bridge_State_Pricing::enabled(),
 			'storeDealer'  => FFL_Bridge_Store_Pickup::store_dealer(),
 			'shipTo'       => FFL_Bridge_Ship_To_Dealer::current_fields(),
 			'messages'     => array(

@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+Released on fflbridge.com as the self-hosted download. Not deployed to WordPress.org.
+
+### Added
+
+- State price adjustments, off by default. A global toggle turns them on, with a default fee or discount and overrides for any of the 50 US states, applied once per order or per FFL item. Checkout uses the selected dealer's state first and falls back to the shopper's shipping state.
+- Standalone tests for state price adjustments in tests/standalone/.
+
+### Changed
+
+- The WooCommerce settings screen uses FFL Bridge branding.
+
+
 ## [1.4.0] - Not yet released
 
 Release candidate. Not tagged and not deployed to WordPress.org; the date is set when it ships. Every new feature is off until the store turns it on.

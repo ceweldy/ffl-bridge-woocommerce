@@ -573,7 +573,7 @@
 	// so classic checkout recalculates shipping rates when it changes.
 	document.addEventListener( 'ffl-bridge-selection-changed', function () {
 		var config = window.fflBridgeData || {};
-		if ( config.split && window.jQuery ) {
+		if ( ( config.split || config.statePricing ) && window.jQuery ) {
 			window.jQuery( document.body ).trigger( 'update_checkout' );
 		}
 	} );

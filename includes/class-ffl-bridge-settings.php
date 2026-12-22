@@ -74,7 +74,7 @@ final class FFL_Bridge_Settings {
 		$switch = wp_nonce_url( admin_url( 'admin-post.php?action=ffl_bridge_hybrid_offer&choice=switch' ), 'ffl_bridge_hybrid_offer' );
 		$keep   = wp_nonce_url( admin_url( 'admin-post.php?action=ffl_bridge_hybrid_offer&choice=keep' ), 'ffl_bridge_hybrid_offer' );
 		?>
-		<div class="notice notice-info">
+		<div class="notice notice-info ffl-hybrid-offer">
 			<p><strong><?php echo esc_html__( 'FFL Bridge: hybrid dealer selection is available.', 'ffl-bridge-for-woocommerce' ); ?></strong> <?php echo esc_html__( 'Your store lets shoppers choose only confirmed dealers, so checkout can show no dealers where network coverage is thin. Hybrid keeps confirmed dealers first and also lets shoppers choose nearby licensed dealers, with a request to send your store a license copy. Orders are never held at checkout.', 'ffl-bridge-for-woocommerce' ); ?></p>
 			<p>
 				<a class="button button-primary" href="<?php echo esc_url( $switch ); ?>"><?php echo esc_html__( 'Switch to hybrid', 'ffl-bridge-for-woocommerce' ); ?></a>
@@ -146,6 +146,14 @@ final class FFL_Bridge_Settings {
 	 * @return void
 	 */
 	public static function register_settings(): void {
+		register_setting(
+			'ffl_bridge_settings',
+			FFL_Bridge_State_Pricing::OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( FFL_Bridge_State_Pricing::class, 'sanitize' ),
+			)
+		);
 		register_setting(
 			'ffl_bridge_settings',
 			'ffl_bridge_api_key',
@@ -574,6 +582,13 @@ final class FFL_Bridge_Settings {
 		}
 
 		wp_enqueue_script(
+			'ffl-bridge-state-pricing',
+			FFL_BRIDGE_PLUGIN_URL . 'assets/js/state-pricing.js',
+			array(),
+			FFL_BRIDGE_VERSION,
+			true
+		);
+		wp_enqueue_script(
 			'ffl-bridge-admin',
 			FFL_BRIDGE_PLUGIN_URL . 'assets/js/admin.js',
 			array(),
@@ -866,7 +881,7 @@ final class FFL_Bridge_Settings {
 							?>
 							<tr>
 								<td>
-									<label class="screen-reader-text" for="ffl-bridge-rule-<?php echo esc_attr( (string) $i ); ?>"><?php echo esc_html__( 'Products', 'ffl-bridge-for-woocommerce' ); ?></label>
+									<label class="ffl-rule-label" for="ffl-bridge-rule-<?php echo esc_attr( (string) $i ); ?>"><?php echo esc_html__( 'Products', 'ffl-bridge-for-woocommerce' ); ?></label>
 									<select id="ffl-bridge-rule-<?php echo esc_attr( (string) $i ); ?>" name="<?php echo esc_attr( $name ); ?>[applies_to]">
 										<option value=""><?php echo esc_html__( 'No rule', 'ffl-bridge-for-woocommerce' ); ?></option>
 										<?php foreach ( $applies as $key => $label ) : ?>
@@ -882,8 +897,18 @@ final class FFL_Bridge_Settings {
 										<?php endforeach; ?>
 									</select>
 								</td>
-								<td><input type="text" name="<?php echo esc_attr( $name ); ?>[states]" value="<?php echo esc_attr( implode( ', ', $rule['states'] ) ); ?>" size="14" spellcheck="false" aria-label="<?php echo esc_attr__( 'States', 'ffl-bridge-for-woocommerce' ); ?>"></td>
-								<td><input type="text" name="<?php echo esc_attr( $name ); ?>[message]" value="<?php echo esc_attr( $rule['message'] ); ?>" class="regular-text" maxlength="300" aria-label="<?php echo esc_attr__( 'Message', 'ffl-bridge-for-woocommerce' ); ?>"></td>
+								<td>
+									<label>
+										<span class="ffl-rule-label"><?php echo esc_html__( 'States', 'ffl-bridge-for-woocommerce' ); ?></span>
+										<input type="text" name="<?php echo esc_attr( $name ); ?>[states]" value="<?php echo esc_attr( implode( ', ', $rule['states'] ) ); ?>" size="14" spellcheck="false" aria-label="<?php echo esc_attr__( 'States', 'ffl-bridge-for-woocommerce' ); ?>">
+									</label>
+								</td>
+								<td>
+									<label>
+										<span class="ffl-rule-label"><?php echo esc_html__( 'Message shown to the shopper (optional)', 'ffl-bridge-for-woocommerce' ); ?></span>
+										<input type="text" name="<?php echo esc_attr( $name ); ?>[message]" value="<?php echo esc_attr( $rule['message'] ); ?>" class="regular-text" maxlength="300" aria-label="<?php echo esc_attr__( 'Message', 'ffl-bridge-for-woocommerce' ); ?>">
+									</label>
+								</td>
 							</tr>
 						<?php endfor; ?>
 					</tbody>
@@ -943,15 +968,40 @@ final class FFL_Bridge_Settings {
 			)
 		);
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html__( 'FFL Bridge Settings', 'ffl-bridge-for-woocommerce' ); ?></h1>
-			<p><?php echo esc_html__( 'FFL Bridge records a server-verified transfer-dealer selection on the WooCommerce order. It can also use that dealer as the shipping address (see the setting below). It does not replace merchant compliance checks.', 'ffl-bridge-for-woocommerce' ); ?></p>
-			<h2><?php echo esc_html__( 'Public directory and verified checkout network', 'ffl-bridge-for-woocommerce' ); ?></h2>
-			<p><?php echo esc_html__( 'Dealer search covers the public FFL directory, built from ATF listings (roughly 77,000 active licenses). Only dealers in the verified checkout network can be selected at checkout. A dealer joins that network when FFL Bridge has a current, verified license copy on file and the dealer accepts transfers. Directory-only dealers can be shown for reference but cannot be selected.', 'ffl-bridge-for-woocommerce' ); ?></p>
-
-			<?php settings_errors(); ?>
-			<form method="post" action="options.php">
-				<?php settings_fields( 'ffl_bridge_settings' ); ?>
+	<div class="wrap" id="ffl-settings">
+		<header class="ffl-masthead">
+			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 459 128" role="img" aria-label="FFL Bridge">
+				<g transform="translate(8 8) scale(.875)">
+					<path d="M52 18H30c-7.7 0-14 6.3-14 14v64c0 7.7 6.3 14 14 14h22" fill="none" stroke="#C79A48" stroke-width="10" stroke-linecap="square" stroke-linejoin="round"/>
+					<path d="M76 18h22c7.7 0 14 6.3 14 14v64c0 7.7-6.3 14-14 14H76" fill="none" stroke="#F4F1EA" stroke-width="10" stroke-linecap="square" stroke-linejoin="round"/>
+					<path d="M16 64h48" stroke="#C79A48" stroke-width="6"/>
+					<path d="M64 64h48" stroke="#F4F1EA" stroke-width="6"/>
+					<path d="M31 55h18v18H31z" fill="#C79A48"/>
+					<path d="M79 55h18v18H79z" fill="#F4F1EA"/>
+				</g>
+				<g transform="translate(144 86) scale(0.058 -0.058)" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="24" stroke-linejoin="round"><path d="M92 0V710H538V626H178V388H520V306H178V0Z" transform="translate(0 0)"/><path d="M92 0V710H538V626H178V388H520V306H178V0Z" transform="translate(612 0)"/><path d="M92 0V710H178V84H533V0Z" transform="translate(1224 0)"/></g>
+				<g transform="translate(265.908 86) scale(0.058 -0.058)" fill="#F4F1EA"><path d="M92 0V710H336Q462 710 525.0 664.0Q588 618 588 519Q588 459 554.5 418.5Q521 378 462 367Q535 357 576.5 310.5Q618 264 618 195Q618 98 555.0 49.0Q492 0 376 0ZM178 403H336Q414 403 456.0 432.5Q498 462 498 515Q498 626 336 626H178ZM178 84H376Q449 84 488.5 114.0Q528 144 528 200Q528 256 488.5 287.5Q449 319 376 319H178Z" transform="translate(0 0)"/><path d="M80 0V530H154L157 432Q184 530 283 530H335V450H284Q164 450 164 320V0Z" transform="translate(686 0)"/><path d="M80 0V530H164V0ZM78 613V711H166V613Z" transform="translate(1071 0)"/><path d="M268 -12Q199 -12 148.5 22.0Q98 56 71.0 118.0Q44 180 44 265Q44 350 71.0 412.0Q98 474 148.5 508.0Q199 542 268 542Q321 542 365.0 519.5Q409 497 431 456V710H515V0H439L436 80Q414 37 369.0 12.5Q324 -12 268 -12ZM285 68Q356 68 393.5 121.0Q431 174 431 265Q431 357 393.5 409.5Q356 462 285 462Q215 462 173.5 409.5Q132 357 132 265Q132 174 173.5 121.0Q215 68 285 68Z" transform="translate(1321 0)"/><path d="M281 -162Q196 -162 136.0 -120.0Q76 -78 59 -8L147 -2Q159 -39 189.5 -60.5Q220 -82 281 -82Q353 -82 391.5 -53.0Q430 -24 430 34V120Q411 78 369.0 53.0Q327 28 275 28Q208 28 155.5 61.0Q103 94 73.5 152.0Q44 210 44 285Q44 361 73.0 418.5Q102 476 153.5 509.0Q205 542 271 542Q327 542 371.5 516.0Q416 490 434 446V530H514V36Q514 -57 452.5 -109.5Q391 -162 281 -162ZM279 108Q347 108 388.0 155.5Q429 203 430 285Q432 367 390.0 414.5Q348 462 279 462Q209 462 170.5 414.5Q132 367 132 285Q132 203 171.5 155.5Q211 108 279 108Z" transform="translate(1922 0)"/><path d="M287 -12Q212 -12 157.5 22.0Q103 56 73.5 118.5Q44 181 44 265Q44 349 73.5 411.0Q103 473 156.5 507.5Q210 542 283 542Q352 542 405.0 509.5Q458 477 487.5 415.0Q517 353 517 264V239H132Q137 154 177.5 111.0Q218 68 287 68Q339 68 372.5 92.5Q406 117 419 157L509 150Q488 79 429.5 33.5Q371 -12 287 -12ZM132 313H425Q419 390 380.5 426.0Q342 462 283 462Q222 462 182.5 424.5Q143 387 132 313Z" transform="translate(2522 0)"/></g>
+			</svg>
+			<div>
+				<h1><?php echo esc_html__( 'FFL Bridge Settings', 'ffl-bridge-for-woocommerce' ); ?></h1>
+				<p><?php echo esc_html__( 'Manage dealer selection, shipping rules and state pricing for WooCommerce.', 'ffl-bridge-for-woocommerce' ); ?></p>
+			</div>
+		</header>
+		<hr class="wp-header-end">
+		<nav aria-label="<?php echo esc_attr__( 'FFL Bridge settings sections', 'ffl-bridge-for-woocommerce' ); ?>">
+			<a href="#ffl-connection"><?php echo esc_html__( 'Connection', 'ffl-bridge-for-woocommerce' ); ?></a>
+			<a href="#ffl-dealers"><?php echo esc_html__( 'Dealer selection', 'ffl-bridge-for-woocommerce' ); ?></a>
+			<a href="#ffl-network"><?php echo esc_html__( 'Dealer network', 'ffl-bridge-for-woocommerce' ); ?></a>
+			<a href="#ffl-features"><?php echo esc_html__( 'Checkout features', 'ffl-bridge-for-woocommerce' ); ?></a>
+			<a href="#ffl-pricing"><?php echo esc_html__( 'State pricing', 'ffl-bridge-for-woocommerce' ); ?></a>
+			<a href="#ffl-diagnostics"><?php echo esc_html__( 'Diagnostics', 'ffl-bridge-for-woocommerce' ); ?></a>
+		</nav>
+		<?php settings_errors(); ?>
+		<form method="post" action="options.php">
+			<?php settings_fields( 'ffl_bridge_settings' ); ?>
+			<section class="ffl-card" id="ffl-connection">
+				<h2><?php echo esc_html__( 'API and connection', 'ffl-bridge-for-woocommerce' ); ?></h2>
+				<p><?php echo esc_html__( 'FFL Bridge records a server-verified transfer-dealer selection on the WooCommerce order. It can also use that dealer as the shipping address (see the setting below). It does not replace merchant compliance checks.', 'ffl-bridge-for-woocommerce' ); ?></p>
 				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><label for="ffl_bridge_api_key"><?php echo esc_html__( 'API key', 'ffl-bridge-for-woocommerce' ); ?></label></th>
@@ -1009,6 +1059,11 @@ final class FFL_Bridge_Settings {
 							<?php endif; ?>
 						</td>
 					</tr>
+				</table>
+			</section>
+			<section class="ffl-card" id="ffl-dealers">
+				<h2><?php echo esc_html__( 'Dealer selection', 'ffl-bridge-for-woocommerce' ); ?></h2>
+				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><label for="ffl_bridge_theme"><?php echo esc_html__( 'Checkout theme', 'ffl-bridge-for-woocommerce' ); ?></label></th>
 						<td>
@@ -1078,6 +1133,15 @@ final class FFL_Bridge_Settings {
 							<p class="description"><?php echo esc_html__( 'For logged-in customers, saves the FFL Bridge ID of the dealer on their last order in their account on this site, and lists that dealer first, labeled "Your last dealer", when it is in their next search results. Nothing is saved for guests and nothing extra is sent to FFL Bridge. The WordPress personal data export and erase tools include it.', 'ffl-bridge-for-woocommerce' ); ?></p>
 						</td>
 					</tr>
+				</table>
+			</section>
+			<section class="ffl-card" id="ffl-network">
+				<h2><?php echo esc_html__( 'Dealer network and licenses', 'ffl-bridge-for-woocommerce' ); ?></h2>
+				<details>
+					<summary><?php echo esc_html__( 'Public directory and verified checkout network', 'ffl-bridge-for-woocommerce' ); ?></summary>
+					<p><?php echo esc_html__( 'Dealer search covers the public FFL directory, built from ATF listings (roughly 77,000 active licenses). Only dealers in the verified checkout network can be selected at checkout. A dealer joins that network when FFL Bridge has a current, verified license copy on file and the dealer accepts transfers. Directory-only dealers can be shown for reference but cannot be selected.', 'ffl-bridge-for-woocommerce' ); ?></p>
+				</details>
+				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><label for="ffl_bridge_license_email"><?php echo esc_html__( 'License copy email', 'ffl-bridge-for-woocommerce' ); ?></label></th>
 						<td>
@@ -1172,20 +1236,24 @@ final class FFL_Bridge_Settings {
 						</td>
 					</tr>
 				</table>
+			</section>
 
+			<section class="ffl-card" id="ffl-features">
 				<h2><?php echo esc_html__( 'Optional checkout features', 'ffl-bridge-for-woocommerce' ); ?></h2>
 				<p><?php echo esc_html__( 'Each feature below is off until you turn it on. Rules here are set by your store; FFL Bridge does not supply state lists or decide what your store may sell or ship.', 'ffl-bridge-for-woocommerce' ); ?></p>
 				<table class="form-table" role="presentation">
 					<?php self::render_optional_rows(); ?>
 				</table>
 				<p class="description ffl-bridge-legal-notice"><?php echo esc_html__( 'These settings support your workflow. They are not legal advice, a warranty, or a guarantee of transaction compliance. Confirm the rules that apply to each order before shipment.', 'ffl-bridge-for-woocommerce' ); ?></p>
-				<?php submit_button(); ?>
-			</form>
+			</section>
+			<?php FFL_Bridge_State_Pricing::render(); ?>
+			<div class="ffl-save"><?php submit_button(); ?></div>
+		</form>
 
-			<hr>
+		<section class="ffl-card" id="ffl-diagnostics">
 			<h2><?php echo esc_html__( 'Connection and coverage check', 'ffl-bridge-for-woocommerce' ); ?></h2>
 			<p><?php echo esc_html__( 'Save changes before testing. The request is made by your WordPress server; the key is not returned to this page. Enter a ZIP code your customers use to see how many nearby dealers accept transfers and how many are in the verified checkout network.', 'ffl-bridge-for-woocommerce' ); ?></p>
-			<p>
+			<p class="ffl-test-fields">
 				<label for="ffl-bridge-test-zip"><?php echo esc_html__( 'ZIP code', 'ffl-bridge-for-woocommerce' ); ?></label>
 				<input type="text" id="ffl-bridge-test-zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" size="6" placeholder="<?php echo esc_attr( self::SAMPLE_ZIP ); ?>">
 				<label for="ffl-bridge-test-radius"><?php echo esc_html__( 'Radius', 'ffl-bridge-for-woocommerce' ); ?></label>
@@ -1203,11 +1271,14 @@ final class FFL_Bridge_Settings {
 			</p>
 			<p><span id="ffl-bridge-test-result" role="status" aria-live="polite"></span></p>
 
+		</section>
+		<section class="ffl-card">
 			<h2 id="ffl-bridge-coverage"><?php echo esc_html__( 'Coverage gaps from shopper searches', 'ffl-bridge-for-woocommerce' ); ?></h2>
 			<p><?php echo esc_html__( 'Searches in the last 30 days that found no dealer confirmed to accept transfers. Only the first three digits of the ZIP code are kept.', 'ffl-bridge-for-woocommerce' ); ?></p>
 			<?php if ( empty( $coverage_log['areas'] ) ) : ?>
-				<p><?php echo esc_html__( 'No coverage gaps recorded.', 'ffl-bridge-for-woocommerce' ); ?></p>
+			<p><?php echo esc_html__( 'No coverage gaps recorded.', 'ffl-bridge-for-woocommerce' ); ?></p>
 			<?php else : ?>
+			<div class="ffl-table-scroll" tabindex="0" role="region" aria-labelledby="ffl-bridge-coverage">
 				<table class="widefat striped ffl-bridge-coverage-table">
 					<thead>
 						<tr>
@@ -1237,8 +1308,10 @@ final class FFL_Bridge_Settings {
 						<?php endforeach; ?>
 					</tbody>
 				</table>
+			</div>
 			<?php endif; ?>
-		</div>
+		</section>
+	</div>
 		<?php
 	}
 }

@@ -37,7 +37,7 @@ function ffl_test_reset( array $options = array() ): void {
 		$reset();
 	}
 	// Each plugin class registers its own hooks again for every test.
-	foreach ( array( 'FFL_Bridge_Checkout', 'FFL_Bridge_Rules', 'FFL_Bridge_Split', 'FFL_Bridge_Order' ) as $class ) {
+	foreach ( array( 'FFL_Bridge_Checkout', 'FFL_Bridge_Rules', 'FFL_Bridge_State_Pricing', 'FFL_Bridge_Split', 'FFL_Bridge_Order' ) as $class ) {
 		if ( class_exists( $class, false ) && method_exists( $class, 'init' ) ) {
 			$class::init();
 		}
@@ -219,6 +219,25 @@ final class FFL_Test_WC {
 }
 
 final class FFL_Test_Cart {
+	public array $fees = array();
+
+	public function get_cart_contents_total(): float {
+		return array_sum( array_column( $this->items, 'line_total' ) );
+	}
+
+	public function add_fee( string $name, float $amount, bool $taxable ): void {
+		$this->fees[ $name ] ??= (object) compact( 'name', 'amount', 'taxable' );
+	}
+
+	public function get_fees(): array {
+		return $this->fees;
+	}
+
+	public function calculate_totals(): void {
+		$this->fees = array();
+		do_action( 'woocommerce_cart_calculate_fees', $this );
+	}
+
 	/** @var array<string, array<string, mixed>> */
 	public array $items = array();
 	public function get_cart(): array { return $this->items; }
@@ -239,6 +258,8 @@ final class FFL_Test_Cart {
 		return $key;
 	}
 }
+
+class_alias( FFL_Test_Cart::class, 'WC_Cart' );
 
 final class FFL_Test_Product {
 	public function __construct( private int $id ) {}
@@ -295,6 +316,7 @@ class WC_Order extends FFL_Test_Customer {
 	public function get_order_number(): string { return '101'; }
 	public function get_meta( $key, $single = true ) { return $this->meta[ $key ] ?? ''; }
 	public function update_meta_data( $key, $value ): void { $this->meta[ $key ] = $value; }
+	public function delete_meta_data( $key ): void { unset( $this->meta[ $key ] ); }
 	public function add_order_note( $note ): void { $this->notes[] = $note; }
 	public function save(): int { ++$this->saves; return 101; }
 	public function get_items( $type = 'line_item' ): array { return 'shipping' === $type ? $this->shipping_items : $this->line_items; }
