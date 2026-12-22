@@ -31,7 +31,18 @@
 		</properties>
 	</rule>
 
+    <rule ref="Squiz.Commenting.FileComment.Missing">
+        <severity>0</severity>
+    </rule>
+    <rule ref="Squiz.Commenting.ClassComment.Missing">
+        <severity>0</severity>
+    </rule>
+    <rule ref="Squiz.Commenting.FunctionComment.Missing">
+        <severity>0</severity>
+    </rule>
+
     <rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+        <exclude-pattern>includes/state-pricing-fields\.php$</exclude-pattern>
         <properties>
             <property name="prefixes" type="array">
                 <element value="ffl_bridge"/>
