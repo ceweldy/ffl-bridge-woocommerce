@@ -978,7 +978,9 @@ final class FFL_Bridge_API_Client {
 			),
 		);
 
-		if ( 'GET' !== $method ) {
+		if ( 'GET' === $method ) {
+			$args['headers']['X-FFL-Bridge-Capabilities'] = 'shipping-address-release';
+		} else {
 			$args['headers']['Content-Type'] = null === $raw ? 'application/json' : $raw['content_type'];
 		}
 
