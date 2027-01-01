@@ -192,4 +192,39 @@ final class HiddenStreetTest extends FFL_Bridge_TestCase {
 		$this->assertTrue( FFL_Bridge_API_Client::get_order_shipping_address( self::FIX_DEALER_ID, 'woocommerce:501' )['street_hidden'] );
 		$this->assertEmpty( $GLOBALS['ffl_bridge_test_transients'] );
 	}
+
+	public function test_woocommerce_shopper_views_do_not_expose_released_shipping(): void {
+		$order = $this->shopper_order();
+		$order->shipping['address_1'] = self::STREET;
+		$order->update_meta_data( '_ffl_bridge_ship_to_dealer', 'yes' );
+		$order->update_meta_data( '_ffl_dealer_street_hidden', 'yes' );
+		$order->update_meta_data( '_ffl_dealer_address', self::LABEL );
+		$order->update_meta_data( '_ffl_bridge_city', 'Opelika' );
+		$order->update_meta_data( '_ffl_bridge_state', 'AL' );
+		$order->update_meta_data( '_ffl_bridge_zip', '36804' );
+		$GLOBALS['ffl_bridge_test_orders'][501] = $order;
+		$display = FFL_Bridge_Order::formatted_shipping_address( $order->shipping, $order );
+		$this->assertSame( self::LABEL, $display['address_1'] );
+		$this->assertSame( 'Pat', $display['first_name'] );
+
+		$request = new class {
+			public function get_route(): string {
+				return '/wc/store/v1/checkout';
+			}
+		};
+		$response = new class {
+			public array $data;
+			public function get_data(): array {
+				return $this->data;
+			}
+			public function set_data( array $data ): void {
+				$this->data = $data;
+			}
+		};
+		$response->data = array( 'order_id' => 501, 'shipping_address' => (object) $order->shipping );
+		FFL_Bridge_Order::store_api_response( $response, array(), $request );
+		$this->assertSame( self::LABEL, $response->data['shipping_address']->address_1 );
+		$this->assertSame( '36804', $response->data['shipping_address']->postcode );
+		$this->assertSame( self::STREET, $order->shipping['address_1'] );
+	}
 }
