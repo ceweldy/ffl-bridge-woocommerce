@@ -14,6 +14,10 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 	private const KEY       = 'ffl_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 	private const DEALER_ID = '123e4567-e89b-12d3-a456-426614174000';
 	private const LICENSE   = '1-23-456-78-9A-01234';
+	private const LABEL     = 'Orlando, FL 32801, by appointment';
+
+	private bool $street_hidden = false;
+	private string $cod_enabled;
 
 	/** @var array<int, array{url: string, args: array<string, mixed>}> */
 	private array $requests = array();
@@ -42,10 +46,15 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		( new ReflectionProperty( FFL_Bridge_Checkout::class, 'verification_cache' ) )->setValue( null, array() );
+		add_filter( 'pre_wp_mail', '__return_true' );
 		$this->set_option( 'ffl_bridge_api_key', self::KEY );
 		$this->set_option( 'ffl_bridge_required', 'yes' );
 		$this->set_option( 'ffl_bridge_categories', array() );
 		$this->set_option( 'woocommerce_cod_settings', array( 'enabled' => 'yes' ) );
+		$cod = WC()->payment_gateways()->payment_gateways()['cod'];
+		$this->cod_enabled = $cod->enabled;
+		$cod->enabled = 'yes';
 		add_filter( 'woocommerce_store_api_disable_nonce_check', '__return_true' );
 		add_filter( 'pre_http_request', array( $this, 'mock_http' ), 10, 3 );
 	}
@@ -65,6 +74,8 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 				wp_delete_post( $post_id, true );
 			}
 		}
+		WC()->payment_gateways()->payment_gateways()['cod']->enabled = $this->cod_enabled;
+		remove_filter( 'pre_wp_mail', '__return_true' );
 		remove_all_filters( 'woocommerce_store_api_disable_nonce_check' );
 
 		parent::tearDown();
@@ -88,6 +99,17 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 			return $this->json( 200, $this->dealer_body() );
 		}
 
+		if ( $this->street_hidden && 'https://www.fflbridge.com/api/v1/ffls/' . self::DEALER_ID . '/shipping-address' === $url ) {
+			$shipping = array(
+				'address'      => '123 Private Lane',
+				'city'         => 'Orlando',
+				'state'        => 'FL',
+				'zip'          => '32801',
+				'streetHidden' => true,
+			);
+			return $this->json( 200, array( 'success' => true, 'data' => $shipping ) );
+		}
+
 		if ( 'https://www.fflbridge.com/api/v1/orders' === $url ) {
 			return 0 === $this->orders_status
 				? new WP_Error( 'http_request_failed', $this->transport_error )
@@ -105,6 +127,21 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 		update_option( 'ffl_bridge_send_dealer_email', 'on' );
 		$this->assertSame( 'no', get_option( 'ffl_bridge_send_dealer_email' ), 'Garbage is sanitized to off.' );
 		delete_option( 'ffl_bridge_send_dealer_email' );
+	}
+
+	public function test_hidden_dealer_shipping_is_released_only_on_the_saved_order(): void {
+		$this->set_option( 'ffl_bridge_send_dealer_email', 'no' );
+		$this->set_option( 'ffl_bridge_ship_to_dealer', 'yes' );
+		$this->street_hidden = true;
+		$order = $this->checkout();
+
+		$this->assertSame( '123 Private Lane', $order->get_shipping_address_1() );
+		$this->assertSame( 'yes', $order->get_meta( '_ffl_bridge_shipping_address_released' ) );
+		$this->assertSame( self::LABEL, $order->get_meta( '_ffl_dealer_address' ) );
+		$this->assertStringContainsString( self::LABEL, $order->get_formatted_shipping_address() );
+		$this->assertStringNotContainsString( '123 Private Lane', $order->get_formatted_shipping_address() );
+		$this->assertNotSame( '123 Private Lane', WC()->customer->get_shipping_address_1() );
+		$this->assertSame( array(), $this->order_requests() );
 	}
 
 	public function test_off_checkout_saves_the_dealer_and_sends_no_order_request(): void {
@@ -302,12 +339,8 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 		WC()->session->set(
 			'ffl_bridge_selection_v1',
 			array(
-				'dealer'     => array(
-					'id'                => self::DEALER_ID,
-					'license'           => self::LICENSE,
-					'checkout_verified' => true,
-				),
-				'cart_hash'  => WC()->cart->get_cart_hash(),
+				'dealer'     => FFL_Bridge_API_Client::normalize_dealer( $this->dealer_body()['data']['dealer'] ) + array( 'checkout_verified' => true ),
+				'cart_hash'  => FFL_Bridge_Selection::get_cart_hash(),
 				'expires_at' => time() + 3600,
 			)
 		);
@@ -323,6 +356,11 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 		);
 		$data = $response->get_data();
 		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $data ) );
+
+		if ( $this->street_hidden ) {
+			$this->assertStringNotContainsString( '123 Private Lane', (string) wp_json_encode( $data ) );
+			$this->assertSame( self::LABEL, $data['shipping_address']->address_1 );
+		}
 
 		$order = wc_get_order( (int) $data['order_id'] );
 		$this->assertInstanceOf( WC_Order::class, $order );
@@ -390,7 +428,8 @@ final class DealerNoticeFlowTest extends FFL_Bridge_Integration_TestCase {
 					'id'               => self::DEALER_ID,
 					'licenseNumber'    => self::LICENSE,
 					'tradeName'        => 'Example Arms',
-					'address'          => '123 Main Street',
+					'address'          => $this->street_hidden ? self::LABEL : '123 Main Street',
+					'streetHidden'     => $this->street_hidden,
 					'city'             => 'Orlando',
 					'state'            => 'FL',
 					'zip'              => '32801',

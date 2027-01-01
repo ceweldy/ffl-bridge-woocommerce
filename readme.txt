@@ -235,6 +235,7 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 == Changelog ==
 
 = 1.5.1 =
+
 * Dealers can hide their street during search and checkout. For orders shipped to these dealers, the plugin requests the street after order placement and alerts staff if retrieval fails.
 
 = 1.5.0 =
@@ -252,7 +253,7 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 
 = 1.3.0 =
 
-* New: "Use the chosen dealer as the shipping address". Selecting a dealer writes the dealer's public address and name into the shipping fields and locks them on classic checkout and the Checkout Block. At order creation the shipping address is set again from the dealer record FFL Bridge returns, never from browser input. Shipping rates use the dealer address. On for new installs; existing installs see an admin notice offering it.
+* New: "Use the chosen dealer as the shipping address". Selecting a dealer writes the dealer's premises address and name into the shipping fields and locks them on classic checkout and the Checkout Block. At order creation the shipping address is set again from the dealer record FFL Bridge returns, never from browser input. Shipping rates use the dealer address. On for new installs; existing installs see an admin notice offering it.
 * New: "Requires FFL transfer" checkbox on simple products and variations, and a Products list bulk action. Works with the category setting. With no categories and no flagged product, every product still needs a dealer.
 * New: ATF eZ Check link on the order screen's dealer panel, with the license digits eZ Check asks for. eZ Check is a quick license status check, not a substitute for the license copy.
 * New: store blocklist of dealer license numbers, hidden from search and refused again at selection and order creation.
