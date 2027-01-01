@@ -39,6 +39,26 @@ final class HiddenStreetTest extends FFL_Bridge_TestCase {
 		$this->queue_dealer_lookup( self::HIDDEN );
 	}
 
+	public function test_search_declares_shipping_address_release(): void {
+		$this->queue_search( array( $this->raw_dealer( self::HIDDEN ) ) );
+		FFL_Bridge_API_Client::search_with_meta( '36804', 25 );
+
+		$request = $GLOBALS['ffl_bridge_test_http'][0];
+		$this->assertSame( 'GET', $request['method'] );
+		$this->assertStringStartsWith( FFL_Bridge_API_Client::get_api_base_url() . '/search?', $request['url'] );
+		$this->assertSame( 'shipping-address-release', $request['args']['headers']['X-FFL-Bridge-Capabilities'] ?? null );
+	}
+
+	public function test_dealer_detail_declares_shipping_address_release(): void {
+		$this->queue_dealer_lookup( self::HIDDEN );
+		FFL_Bridge_API_Client::get_dealer( self::FIX_DEALER_ID );
+
+		$request = $GLOBALS['ffl_bridge_test_http'][0];
+		$this->assertSame( 'GET', $request['method'] );
+		$this->assertSame( FFL_Bridge_API_Client::get_api_base_url() . '/ffls/' . self::FIX_DEALER_ID, $request['url'] );
+		$this->assertSame( 'shipping-address-release', $request['args']['headers']['X-FFL-Bridge-Capabilities'] ?? null );
+	}
+
 	public function test_cache_ignores_pre_privacy_results_and_only_caches_the_label(): void {
 		$scope = hash_hmac( 'sha256', self::FIX_KEY, wp_salt( 'auth' ) );
 		$hash  = hash( 'sha256', $scope . '|36804|25|20|t' );
@@ -61,6 +81,9 @@ final class HiddenStreetTest extends FFL_Bridge_TestCase {
 		$this->queue_dealer_lookup( self::HIDDEN );
 		$selection = $this->ajax( array( FFL_Bridge_Checkout::class, 'ajax_select' ), array( 'selection' => $result['selectionToken'] ) );
 		$this->assertTrue( $selection->success );
+		$browser_data = json_encode( array( $search->data, $selection->data, FFL_Bridge_Checkout::get_frontend_config() ) );
+		$this->assertStringNotContainsString( 'X-FFL-Bridge-Capabilities', $browser_data );
+		$this->assertStringNotContainsString( 'shipping-address-release', $browser_data );
 		$this->assertSame( self::LABEL, WC()->customer->shipping['address_1'] );
 		$this->assertSame( self::LABEL, $selection->data['shipTo']['address_1'] );
 
@@ -128,6 +151,7 @@ final class HiddenStreetTest extends FFL_Bridge_TestCase {
 		$this->assertSame( 'POST', $request['method'] );
 		$this->assertSame( FFL_Bridge_API_Client::get_api_base_url() . '/ffls/' . self::FIX_DEALER_ID . '/shipping-address', $request['url'] );
 		$this->assertSame( 'Bearer ' . self::FIX_KEY, $request['args']['headers']['Authorization'] );
+		$this->assertArrayNotHasKey( 'X-FFL-Bridge-Capabilities', $request['args']['headers'] );
 		$this->assertSame( 'application/json', $request['args']['headers']['Content-Type'] );
 		$this->assertEquals( array( 'externalOrderId' => 'woocommerce:501', 'platform' => 'woocommerce', 'orderKey' => $order->get_order_key() ), json_decode( $request['args']['body'], true ) );
 		$this->assertSame( self::STREET, $order->shipping['address_1'] );
