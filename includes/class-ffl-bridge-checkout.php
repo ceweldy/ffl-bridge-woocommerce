@@ -884,6 +884,9 @@ final class FFL_Bridge_Checkout {
 		// but a different re-checked dealer (for example after the shopper
 		// switched to in-store pickup) replaces the earlier one.
 		if ( $dealer['id'] === (string) $order->get_meta( '_ffl_bridge_dealer_id' ) ) {
+			if ( ! empty( $dealer['street_hidden'] ) || 'yes' === $order->get_meta( '_ffl_dealer_street_hidden' ) ) {
+				self::write_dealer_meta( $order, $dealer );
+			}
 			return;
 		}
 
@@ -944,6 +947,9 @@ final class FFL_Bridge_Checkout {
 			}
 		}
 
+		if ( FFL_Bridge_Ship_To_Dealer::release_shipping_address( $order ) ) {
+			$order->save();
+		}
 		FFL_Bridge_Ship_To_Dealer::restore_account( $order );
 	}
 
@@ -957,6 +963,10 @@ final class FFL_Bridge_Checkout {
 	 * @return void
 	 */
 	public static function write_dealer_meta( WC_Order $order, array $dealer ): void {
+		if ( $dealer['id'] !== (string) $order->get_meta( '_ffl_bridge_dealer_id' ) || empty( $dealer['street_hidden'] ) ) {
+			$order->delete_meta_data( '_ffl_bridge_shipping_address_released' );
+		}
+
 		$meta = array_merge(
 			array(
 				'_ffl_bridge_dealer_id'       => $dealer['id'],
@@ -965,6 +975,8 @@ final class FFL_Bridge_Checkout {
 				'_ffl_bridge_name'            => $dealer['name'],
 				'_ffl_bridge_business_name'   => $dealer['business_name'],
 				'_ffl_bridge_address'         => $dealer['address'],
+				'_ffl_dealer_address'         => $dealer['address'],
+				'_ffl_dealer_street_hidden'   => ! empty( $dealer['street_hidden'] ) ? 'yes' : 'no',
 				'_ffl_bridge_city'            => $dealer['city'],
 				'_ffl_bridge_state'           => $dealer['state'],
 				'_ffl_bridge_zip'             => $dealer['zip'],
@@ -1304,6 +1316,7 @@ final class FFL_Bridge_Checkout {
 		$public = array(
 			'name'           => (string) ( $dealer['name'] ?? '' ),
 			'address'        => (string) ( $dealer['address'] ?? '' ),
+			'streetHidden'   => ! empty( $dealer['street_hidden'] ),
 			'city'           => (string) ( $dealer['city'] ?? '' ),
 			'state'          => (string) ( $dealer['state'] ?? '' ),
 			'zip'            => (string) ( $dealer['zip'] ?? '' ),

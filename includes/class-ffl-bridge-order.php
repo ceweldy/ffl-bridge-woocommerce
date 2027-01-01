@@ -19,6 +19,8 @@ final class FFL_Bridge_Order {
 	 * @return void
 	 */
 	public static function init(): void {
+		add_filter( 'woocommerce_order_formatted_shipping_address', array( __CLASS__, 'formatted_shipping_address' ), 10, 2 );
+		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'store_api_response' ), 10, 3 );
 		add_action( 'woocommerce_admin_order_data_after_shipping_address', array( __CLASS__, 'display_admin_order_ffl' ) );
 		add_action( 'woocommerce_thankyou', array( __CLASS__, 'display_thankyou_ffl' ), 5 );
 		add_action( 'woocommerce_email_after_order_table', array( __CLASS__, 'display_email_ffl' ), 10, 4 );
@@ -66,6 +68,7 @@ final class FFL_Bridge_Order {
 			'name'               => (string) $order->get_meta( $prefix . 'name' ),
 			'business_name'      => $legacy ? '' : (string) $order->get_meta( '_ffl_bridge_business_name' ),
 			'address'            => (string) $order->get_meta( $prefix . 'address' ),
+			'street_hidden'      => 'yes' === $order->get_meta( '_ffl_dealer_street_hidden' ),
 			'city'               => (string) $order->get_meta( $prefix . 'city' ),
 			'state'              => (string) $order->get_meta( $prefix . 'state' ),
 			'zip'                => (string) $order->get_meta( $prefix . 'zip' ),
@@ -194,6 +197,61 @@ final class FFL_Bridge_Order {
 		<?php
 	}
 
+	private static function display_shipping( WC_Order $order ): ?array {
+		if ( 'yes' !== $order->get_meta( '_ffl_dealer_street_hidden' ) || 'yes' !== $order->get_meta( '_ffl_bridge_ship_to_dealer' ) ) {
+			return null;
+		}
+
+		return array(
+			'address_1' => (string) $order->get_meta( '_ffl_dealer_address' ),
+			'address_2' => '',
+			'city'      => (string) $order->get_meta( '_ffl_bridge_city' ),
+			'state'     => (string) $order->get_meta( '_ffl_bridge_state' ),
+			'postcode'  => (string) $order->get_meta( '_ffl_bridge_zip' ),
+			'country'   => 'US',
+		);
+	}
+
+	public static function formatted_shipping_address( array $address, WC_Order $order ): array {
+		$display = self::display_shipping( $order );
+		if ( null === $display || ( current_user_can( 'edit_shop_orders' ) && ! doing_action( 'woocommerce_email_customer_details' ) ) ) {
+			return $address;
+		}
+
+		if ( self::contains_locality( $display['address_1'], $display['city'], $display['state'], $display['postcode'] ) ) {
+			$display['city']     = '';
+			$display['state']    = '';
+			$display['postcode'] = '';
+		}
+		return $display + $address;
+	}
+
+	public static function store_api_response( mixed $response, mixed $handler, object $request ): mixed {
+		if ( is_wp_error( $response ) || ! is_callable( array( $response, 'get_data' ) ) || ! preg_match( '#^/wc/store/(?:v[0-9]+/)?(?:checkout|order)(?:/|$)#', $request->get_route() ) ) {
+			return $response;
+		}
+
+		$data = $response->get_data();
+		if ( ! isset( $data['shipping_address'] ) ) {
+			return $response;
+		}
+		$order   = wc_get_order( $data['order_id'] ?? $data['id'] ?? 0 );
+		$display = $order instanceof WC_Order ? self::display_shipping( $order ) : null;
+		if ( null !== $display ) {
+			$data['shipping_address'] = (object) ( $display + (array) $data['shipping_address'] );
+			$response->set_data( $data );
+		}
+		return $response;
+	}
+
+	private static function contains_locality( string $label, string $city, string $state, string $zip ): bool {
+		$zip = substr( $zip, 0, 5 );
+		return '' !== $city && '' !== $state && 5 === strlen( $zip )
+			&& false !== stripos( $label, $city )
+			&& 1 === preg_match( '/\b' . preg_quote( $state, '/' ) . '\b/i', $label )
+			&& 1 === preg_match( '/\b' . preg_quote( $zip, '/' ) . '\b/', $label );
+	}
+
 	/**
 	 * Format the stored dealer location.
 	 *
@@ -201,6 +259,9 @@ final class FFL_Bridge_Order {
 	 * @return string
 	 */
 	public static function format_address( array $ffl ): string {
+		if ( ! empty( $ffl['street_hidden'] ) && self::contains_locality( $ffl['address'] ?? '', $ffl['city'] ?? '', $ffl['state'] ?? '', $ffl['zip'] ?? '' ) ) {
+			return $ffl['address'];
+		}
 		$locality = trim( ( $ffl['city'] ?? '' ) . ', ' . ( $ffl['state'] ?? '' ) . ' ' . ( $ffl['zip'] ?? '' ), ' ,' );
 		return implode( ', ', array_filter( array( $ffl['address'] ?? '', $locality ) ) );
 	}

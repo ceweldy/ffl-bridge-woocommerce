@@ -10,7 +10,7 @@
 
 	var createElement = wp.element.createElement;
 	var OrderMeta = wc.blocksCheckout.ExperimentalOrderMeta;
-	var config = wc.wcSettings.getSetting( 'ffl-bridge_data', {} );
+	var config = Object.assign( {}, wc.wcSettings.getSetting( 'ffl-bridge_data', {} ) );
 
 	if ( ! OrderMeta || ! ( config.enabled || config.ammoRouting ) ) {
 		return;
@@ -84,8 +84,13 @@
 
 	if ( config.shipToDealer ) {
 		setShipToDealer( !! ( config.selected && config.shipTo ) );
-		document.addEventListener( 'ffl-bridge-selection-changed', function ( event ) {
-			setShipToDealer( !! ( event.detail && event.detail.shipTo ) );
+	}
+
+	document.addEventListener( 'ffl-bridge-selection-changed', function ( event ) {
+		config.selected = event.detail && event.detail.dealer || null;
+		config.shipTo = event.detail && event.detail.shipTo || null;
+		if ( config.shipToDealer ) {
+			setShipToDealer( !! config.shipTo );
 			if ( typeof wc.blocksCheckout.extensionCartUpdate === 'function' ) {
 				var update = wc.blocksCheckout.extensionCartUpdate( { namespace: 'ffl-bridge', data: {} } );
 				if ( update && typeof update.catch === 'function' ) {
@@ -93,8 +98,8 @@
 					update.catch( function () {} );
 				}
 			}
-		} );
-	}
+		}
+	} );
 
 	// In-store pickup: tell the picker when a local pickup rate is selected.
 	if ( config.storeDealer && data && data.subscribe && data.select ) {
