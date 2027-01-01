@@ -86,6 +86,10 @@ class WC_Order {
 		return $this->id;
 	}
 
+	public function get_order_key(): string {
+		return 'wc_order_test_key';
+	}
+
 	public function get_order_number(): string {
 		return (string) $this->id;
 	}
@@ -445,13 +449,15 @@ function add_query_arg( array $args, string $url ): string {
 }
 
 function wp_safe_remote_post( string $url, array $args = array() ): array|WP_Error {
-	$GLOBALS['ffl_bridge_test_http'][] = array( 'url' => $url, 'args' => $args );
+	$GLOBALS['ffl_bridge_test_http'][] = array( 'url' => $url, 'args' => $args, 'method' => 'POST' );
 	$next = array_shift( $GLOBALS['ffl_bridge_test_http_responses'] );
 	return $next ?? new WP_Error( 'http_request_failed', 'No response queued.' );
 }
 
 function wp_safe_remote_get( string $url, array $args = array() ): array|WP_Error {
-	return wp_safe_remote_post( $url, $args );
+	$response = wp_safe_remote_post( $url, $args );
+	$GLOBALS['ffl_bridge_test_http'][ array_key_last( $GLOBALS['ffl_bridge_test_http'] ) ]['method'] = 'GET';
+	return $response;
 }
 
 function wp_remote_retrieve_response_code( array|WP_Error $response ): int|string {

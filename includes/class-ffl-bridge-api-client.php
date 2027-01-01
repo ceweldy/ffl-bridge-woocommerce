@@ -15,8 +15,9 @@ final class FFL_Bridge_API_Client {
 	public const DEFAULT_API_BASE_URL = 'https://www.fflbridge.com/api/v1';
 	public const API_BASE_URL_OPTION  = 'ffl_bridge_api_base_url';
 
-	private const MAX_BODY_SIZE = 1048576;
-	private const TIMEOUT       = 6;
+	private const DEALER_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i';
+	private const MAX_BODY_SIZE     = 1048576;
+	private const TIMEOUT           = 6;
 
 	/**
 	 * Seconds to wait for POST /orders. FFL Bridge sends the dealer email
@@ -363,7 +364,7 @@ final class FFL_Bridge_API_Client {
 	 * @return array<string, mixed>|WP_Error
 	 */
 	public static function get_dealer( string $dealer_id, bool $allow_unconfirmed = false ): array|WP_Error {
-		if ( 1 !== preg_match( '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $dealer_id ) ) {
+		if ( 1 !== preg_match( self::DEALER_ID_PATTERN, $dealer_id ) ) {
 			return new WP_Error( 'ffl_bridge_invalid_dealer', __( 'The selected dealer identifier is invalid.', 'ffl-bridge-for-woocommerce' ) );
 		}
 
@@ -383,6 +384,54 @@ final class FFL_Bridge_API_Client {
 		}
 
 		return self::apply_eligibility( $dealer, $response['data']['eligibility'] ?? null, $allow_unconfirmed );
+	}
+
+	public static function get_order_shipping_address( string $dealer_id, string $external_order_id, string $order_key = '' ): array|WP_Error {
+		if ( 1 !== preg_match( self::DEALER_ID_PATTERN, $dealer_id ) || '' === trim( $external_order_id ) ) {
+			return new WP_Error( 'ffl_bridge_invalid_shipping_request', __( 'A valid dealer and order are required.', 'ffl-bridge-for-woocommerce' ) );
+		}
+
+		$response = self::send(
+			'POST',
+			'/ffls/' . strtolower( $dealer_id ) . '/shipping-address',
+			array(),
+			array(
+				'externalOrderId' => $external_order_id,
+				'platform'        => 'woocommerce',
+				'orderKey'        => $order_key,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		if ( $status < 200 || $status >= 300 ) {
+			return new WP_Error( 'ffl_bridge_shipping_unavailable', __( 'FFL Bridge could not provide the shipping address.', 'ffl-bridge-for-woocommerce' ) );
+		}
+
+		$payload = self::decode_response( $response );
+		if ( is_wp_error( $payload ) ) {
+			return $payload;
+		}
+
+		$raw     = $payload['data']['shippingAddress'] ?? $payload['data'] ?? null;
+		$address = is_string( $raw['address'] ?? null ) ? self::plain_text( $raw['address'] ) : '';
+		$city    = is_string( $raw['city'] ?? null ) ? self::plain_text( $raw['city'] ) : '';
+		$state   = strtoupper( self::plain_text( $raw['state'] ?? '' ) );
+		$zip     = self::plain_text( $raw['zip'] ?? '' );
+
+		if ( '' === $address || '' === $city || 1 !== preg_match( '/\A[A-Z]{2}\z/', $state ) || 1 !== preg_match( '/\A\d{5}(?:-\d{4})?\z/', $zip ) ) {
+			return new WP_Error( 'ffl_bridge_invalid_response', __( 'FFL Bridge returned an invalid shipping address.', 'ffl-bridge-for-woocommerce' ) );
+		}
+
+		return array(
+			'address'       => $address,
+			'city'          => $city,
+			'state'         => $state,
+			'zip'           => $zip,
+			'street_hidden' => true === ( $raw['streetHidden'] ?? false ),
+		);
 	}
 
 	/**
@@ -446,7 +495,7 @@ final class FFL_Bridge_API_Client {
 	 * @return array<string, mixed>|WP_Error Response data on success.
 	 */
 	public static function confirm_transfer( string $dealer_id, string $license, string $order_reference, string $note = '', ?array $file = null ): array|WP_Error {
-		if ( 1 !== preg_match( '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $dealer_id ) ) {
+		if ( 1 !== preg_match( self::DEALER_ID_PATTERN, $dealer_id ) ) {
 			return new WP_Error( 'ffl_bridge_invalid_dealer', __( 'The order has no FFL Bridge dealer identifier.', 'ffl-bridge-for-woocommerce' ) );
 		}
 
@@ -520,7 +569,7 @@ final class FFL_Bridge_API_Client {
 		$email     = self::plain_text( $fields['customerEmail'] ?? '' );
 		$reference = self::bounded_text( $fields['externalOrderId'] ?? '', 100 );
 
-		if ( 1 !== preg_match( '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $dealer_id ) ) {
+		if ( 1 !== preg_match( self::DEALER_ID_PATTERN, $dealer_id ) ) {
 			return new WP_Error( 'ffl_bridge_invalid_dealer', __( 'The order has no FFL Bridge dealer identifier.', 'ffl-bridge-for-woocommerce' ) );
 		}
 
@@ -735,7 +784,9 @@ final class FFL_Bridge_API_Client {
 		$id      = self::plain_text( $raw['id'] ?? '' );
 		$license = strtoupper( self::plain_text( $raw['licenseNumber'] ?? '' ) );
 		$name    = self::bounded_text( $raw['tradeName'] ?? '', 160 );
-		$address = self::bounded_text( $raw['address'] ?? '', 180 );
+		$hidden  = true === ( $raw['streetHidden'] ?? false );
+		$label   = $hidden ? ( $raw['locationLabel'] ?? $raw['location_label'] ?? $raw['address'] ?? '' ) : ( $raw['address'] ?? '' );
+		$address = self::bounded_text( $label, 180 );
 		$city    = self::bounded_text( $raw['city'] ?? '', 100 );
 
 		if ( '' === $name ) {
@@ -743,7 +794,7 @@ final class FFL_Bridge_API_Client {
 		}
 
 		if (
-			1 !== preg_match( '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $id ) ||
+			1 !== preg_match( self::DEALER_ID_PATTERN, $id ) ||
 			1 !== preg_match( '/\A[0-9]-[0-9]{2}-[0-9]{3}-[0-9]{2}-[0-9A-Z]{2}-[0-9]{5}\z/', $license ) ||
 			'' === $name ||
 			'' === $address ||
@@ -767,6 +818,7 @@ final class FFL_Bridge_API_Client {
 			'name'              => $name,
 			'business_name'     => self::bounded_text( $raw['businessName'] ?? '', 160 ),
 			'address'           => $address,
+			'street_hidden'     => $hidden,
 			'city'              => $city,
 			'state'             => $state,
 			'zip'               => $zip,
@@ -852,6 +904,10 @@ final class FFL_Bridge_API_Client {
 			return new WP_Error( 'ffl_bridge_api_error', __( 'FFL Bridge could not complete the request.', 'ffl-bridge-for-woocommerce' ) );
 		}
 
+		return self::decode_response( $response );
+	}
+
+	private static function decode_response( array $response ): array|WP_Error {
 		$content_type = strtolower( (string) wp_remote_retrieve_header( $response, 'content-type' ) );
 		if ( ! str_contains( $content_type, 'application/json' ) ) {
 			return new WP_Error( 'ffl_bridge_invalid_response', __( 'FFL Bridge returned an unexpected response.', 'ffl-bridge-for-woocommerce' ) );
@@ -1066,9 +1122,8 @@ final class FFL_Bridge_API_Client {
 	private static function search_cache_key( string $zip, int $radius, int $limit, bool $transfers_only, bool $include_unconfirmed, string $name = '' ): string {
 		$key_scope = hash_hmac( 'sha256', self::get_api_key(), wp_salt( 'auth' ) );
 		$mode      = ( $transfers_only ? 't' : 'a' ) . ( $include_unconfirmed ? 'u' : '' );
-		// Unchanged key without a name, so existing cached searches stay valid.
 		$name_part = '' === $name ? '' : '|n:' . ( function_exists( 'mb_strtolower' ) ? mb_strtolower( $name ) : strtolower( $name ) );
-		return 'ffl_bridge_search_v3_' . hash( 'sha256', $key_scope . '|' . $zip . '|' . $radius . '|' . $limit . '|' . $mode . $name_part );
+		return 'ffl_bridge_s2_' . hash( 'sha256', $key_scope . '|' . $zip . '|' . $radius . '|' . $limit . '|' . $mode . $name_part );
 	}
 
 	/**

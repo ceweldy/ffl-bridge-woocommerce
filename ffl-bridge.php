@@ -3,7 +3,7 @@
  * Plugin Name: FFL Bridge for WooCommerce
  * Plugin URI: https://www.fflbridge.com/woocommerce-ffl-plugin
  * Description: Adds server-verified FFL dealer selection metadata to WooCommerce checkout.
- * Version: 1.5.0
+ * Version: 1.5.1
  * Author: FFL Bridge
  * Author URI: https://www.fflbridge.com
  * License: GPL v2 or later
@@ -21,7 +21,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FFL_BRIDGE_VERSION', '1.5.0' );
+define( 'FFL_BRIDGE_VERSION', '1.5.1' );
 define( 'FFL_BRIDGE_PLUGIN_FILE', __FILE__ );
 define( 'FFL_BRIDGE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FFL_BRIDGE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -194,6 +194,7 @@ function ffl_bridge_add_privacy_policy_content(): void {
 
 	$content  = '<p>' . esc_html__( 'When a shopper searches for an FFL dealer, this site sends the search ZIP code, radius, any dealer name the shopper typed, site origin, and technical request metadata to FFL Bridge. The site credential is transmitted server-to-server and is never sent to the shopper\'s browser.', 'ffl-bridge-for-woocommerce' ) . '</p>';
 	$content .= '<p>' . esc_html__( 'To show store administrators where shoppers could not find a transfer dealer, the plugin stores the first three digits of a searched ZIP code, the search radius, and counts for up to 31 days (30 days per search, kept by day). These records are not linked to a shopper or an order.', 'ffl-bridge-for-woocommerce' ) . '</p>';
+	$content .= '<p>' . esc_html__( 'When shipping to a dealer who hides their street, this site sends FFL Bridge the dealer ID, platform, order ID and WooCommerce order key to retrieve the shipping address for that order.', 'ffl-bridge-for-woocommerce' ) . '</p>';
 	$content .= '<p>' . esc_html__( 'When store staff mark a dealer transfer as confirmed, the plugin sends the dealer identifier, license number, order number, an optional staff note, and an optional copy of the dealer license to FFL Bridge. A license copy uploaded by staff is stored privately with the order.', 'ffl-bridge-for-woocommerce' ) . '</p>';
 	if ( class_exists( 'FFL_Bridge_Last_Dealer' ) && FFL_Bridge_Last_Dealer::enabled() ) {
 		$content .= '<p>' . esc_html__( 'For logged-in customers, this site saves the FFL Bridge identifier of the transfer dealer on their last order in their account, to list that dealer first in their next dealer search. It is not sent to FFL Bridge and can be exported or erased with the WordPress personal data tools.', 'ffl-bridge-for-woocommerce' ) . '</p>';

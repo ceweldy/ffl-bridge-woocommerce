@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.5.1] - Not yet released
+
+### Added
+
+- Dealers who hide their street appear by location label in search, checkout and dealer details. Shipping rates use that label. For orders shipped to the dealer, WooCommerce requests the premises street after order placement or a staff dealer change. A private order note alerts staff if the address is unavailable.
+
 ## [1.5.0] - 2026-12-22
 
 Released on fflbridge.com as the self-hosted download. Not deployed to WordPress.org.

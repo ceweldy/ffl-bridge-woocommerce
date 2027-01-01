@@ -20,6 +20,13 @@
 	}
 
 	function addressText( dealer ) {
+		if ( dealer.streetHidden && dealer.address && dealer.city && dealer.state && dealer.zip ) {
+			var label = dealer.address.toLowerCase();
+			var words = label.split( /\W+/ );
+			if ( label.includes( dealer.city.toLowerCase() ) && words.includes( dealer.state.toLowerCase() ) && words.includes( dealer.zip.slice( 0, 5 ) ) ) {
+				return dealer.address;
+			}
+		}
 		return [ dealer.address, dealer.city, dealer.state + ' ' + dealer.zip ]
 			.filter( Boolean )
 			.join( ', ' );
@@ -216,6 +223,7 @@
 			points.push( latlng );
 			L.marker( latlng, { title: dealer.name || '', alt: dealer.name || '', keyboard: true } )
 				.addTo( map )
+				.bindPopup( element( 'span', 'ffl-bridge-dealer-address', addressText( dealer ) ) )
 				.on( 'click', function () {
 					cards.forEach( function ( card ) {
 						card.classList.toggle( 'is-highlighted', card === cards[ index ] );

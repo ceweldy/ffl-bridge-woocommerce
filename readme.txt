@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 8.3
 WC requires at least: 10.8
 WC tested up to: 10.9
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,8 +39,9 @@ Create your free account at [fflbridge.com/signup](https://www.fflbridge.com/sig
 
 **Ship to the chosen dealer (default for new installs)**
 
-* When a shopper selects a dealer for an order that needs one, the shipping address becomes the dealer's premises address and name, on classic checkout and the Checkout Block, and the shipping fields stay locked to it.
+* When a shopper selects a dealer for an order that needs one, the shipping address becomes the dealer's public address and name, on classic checkout and the Checkout Block, and the shipping fields stay locked to it.
 * When the order is placed, the shipping address is set again from the dealer record FFL Bridge returns at that moment, so an address changed in the browser is not used. Shipping rates use the dealer address. The shipping first and last name stay the shopper's, and billing is never changed.
+* If a dealer hides their street, checkout and shipping rates use the dealer's location label. After the order is placed, the plugin requests the premises street for shipping. If the request fails, a private order note asks staff to retrieve and verify the address before shipping.
 * Existing installs keep the shopper's shipping address until an administrator turns this on from the admin notice or the settings page.
 
 **Dealer picker**
@@ -89,9 +90,10 @@ Data is sent to `https://www.fflbridge.com/api/v1` only in these cases:
 * **Store FFL for in-store pickup, when an administrator saves a store license number**: one dealer search with the store ZIP code and a 10-mile radius, to find the store's FFL Bridge listing. At checkout with local pickup, the store's FFL Bridge identifier, to re-check that listing.
 * **"Change dealer" on the order screen**: the ZIP code, radius and optional dealer name entered by store staff, then the chosen dealer's FFL Bridge identifier, to retrieve the dealer record. No shopper data is sent, and no dealer is emailed.
 * **"Mark transfer confirmed" by store staff**: the dealer identifier, license number, order number, an optional staff note, and an optional copy of the dealer license.
+* When shipping to a dealer who hides their street, the plugin sends the dealer ID, platform, order ID and WooCommerce order key to FFL Bridge to retrieve the premises address. This happens after checkout or when staff assign that dealer to an existing order.
 * **Dealer notice, only if the store turns on "Email the selected dealer when an order is placed" (off by default)**: after an order with a verified dealer is placed, the dealer identifier, the shopper's billing name and email address, the order number, and an order key (a hash of the site address, order ID and order creation time that contains no shopper data), so FFL Bridge can email the dealer. FFL Bridge does not email the shopper. The order shows whether FFL Bridge sent, queued, skipped or failed the dealer email, or "requested" when FFL Bridge could not confirm it, including when FFL Bridge did not answer in time. A dealer notice FFL Bridge skipped because it already emailed the dealer about an earlier order with the same number is recorded as skipped, not sent. FFL Bridge emails only dealers that have an email address on file and have not opted out, and each dealer email carries Stop and Hide links: Stop ends these emails to that dealer, and Hide removes the dealer's listing from FFL Bridge.
 
-Unless the store turns on the dealer notice, the plugin does not send shopper names or email addresses to FFL Bridge. It never sends billing or shipping addresses or payment details. "Use the chosen dealer as the shipping address" sends nothing extra: the dealer address comes from FFL Bridge to your site. The store blocklist, the "Requires FFL transfer" flags, and a customer's last-used dealer stay on your site. The ATF eZ Check link opens ATF's website in the staff member's browser; the plugin sends nothing to ATF.
+Unless the store turns on the dealer notice, the plugin does not send shopper names or email addresses to FFL Bridge. It never sends billing or shipping addresses or payment details. The store blocklist, the "Requires FFL transfer" flags, and a customer's last-used dealer stay on your site. The ATF eZ Check link opens ATF's website in the staff member's browser; the plugin sends nothing to ATF.
 
 <!-- self-hosted-only:start -->
 Copies downloaded from fflbridge.com, not the copy from WordPress.org, also check `https://fflbridge.com/api/plugins/woocommerce/update` for new versions when WordPress checks for plugin updates (at most every 12 hours, or every hour after a failed check), and download the update package from fflbridge.com when an administrator installs an update. That check sends only the plugin version in its user agent and standard request headers; it sends no API key, store data, or shopper data.
@@ -185,7 +187,7 @@ The plugin does not decide which products legally require a transfer; your store
 
 = Does selecting a dealer change the shipping address? =
 
-Yes, when "Use the chosen dealer as the shipping address" is on. It is on for new installs; stores that installed an earlier version keep the shopper's address and see an admin notice offering it. When on, selecting a dealer fills the shipping address with the dealer's premises address and name and locks those fields, on classic checkout and the Checkout Block. When the order is placed, the shipping address is set again from the dealer record FFL Bridge returns, so an address typed or changed in the browser is not used. The shipping first and last name stay the shopper's and billing is not changed. Carts without an item that needs a dealer keep the shopper's address. In a cart with both kinds of items, the whole order ships to the dealer, unless "Split mixed carts" is on: then the order keeps the shopper's shipping address, the dealer shipment is rated to the dealer's address, and the dealer is recorded on that shipment's shipping line. In-store pickup orders are not changed. When the setting is off, the dealer is saved as order details only.
+Yes, when "Use the chosen dealer as the shipping address" is on. It is on for new installs; stores that installed an earlier version keep the shopper's address and see an admin notice offering it. When on, selecting a dealer fills the shipping address with the dealer's public address and name and locks those fields, on classic checkout and the Checkout Block. When the order is placed, the shipping address is set again from the dealer record FFL Bridge returns, so an address typed or changed in the browser is not used. The shipping first and last name stay the shopper's and billing is not changed. Carts without an item that needs a dealer keep the shopper's address. In a cart with both kinds of items, the whole order ships to the dealer, unless "Split mixed carts" is on: then the order keeps the shopper's shipping address, the dealer shipment is rated to the dealer's address, and the dealer is recorded on that shipment's shipping line. In-store pickup orders are not changed. When the setting is off, the dealer is saved as order details only.
 
 = Can I change the dealer after the order is placed? =
 
@@ -231,6 +233,10 @@ Uninstalling removes the plugin settings, including an API key saved in WordPres
 4. Settings for dealer selection mode and the license copy email and fax.
 
 == Changelog ==
+
+= 1.5.1 =
+
+* Dealers can hide their street during search and checkout. For orders shipped to these dealers, the plugin requests the street after order placement and alerts staff if retrieval fails.
 
 = 1.5.0 =
 

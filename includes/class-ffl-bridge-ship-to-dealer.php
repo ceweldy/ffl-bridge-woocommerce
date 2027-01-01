@@ -268,11 +268,38 @@ final class FFL_Bridge_Ship_To_Dealer {
 		$dealer = FFL_Bridge_Checkout::verified_dealer();
 		if ( is_array( $dealer ) ) {
 			self::apply_to_order( $order, $dealer );
+			self::release_shipping_address( $order );
 			$order->save();
 		}
 
 		// The Store API has just copied the order addresses onto the account.
 		self::restore_account( $order );
+	}
+
+	public static function release_shipping_address( WC_Order $order ): bool {
+		if ( $order->get_id() <= 0 || 'yes' !== $order->get_meta( '_ffl_bridge_ship_to_dealer' )
+			|| 'yes' !== $order->get_meta( '_ffl_dealer_street_hidden' )
+			|| 'yes' === $order->get_meta( '_ffl_bridge_shipping_address_released' ) ) {
+			return false;
+		}
+
+		$address = FFL_Bridge_API_Client::get_order_shipping_address(
+			(string) $order->get_meta( '_ffl_bridge_dealer_id' ),
+			'woocommerce:' . $order->get_id(),
+			(string) $order->get_order_key()
+		);
+		if ( is_wp_error( $address ) ) {
+			$order->add_order_note( __( 'FFL Bridge could not retrieve the dealer’s premises street. Retrieve and verify the premises address before shipping this order.', 'ffl-bridge-for-woocommerce' ) );
+			return false;
+		}
+
+		$order->set_shipping_address_1( $address['address'] );
+		$order->set_shipping_city( $address['city'] );
+		$order->set_shipping_state( $address['state'] );
+		$order->set_shipping_postcode( $address['zip'] );
+		$order->set_shipping_country( 'US' );
+		$order->update_meta_data( '_ffl_bridge_shipping_address_released', 'yes' );
+		return true;
 	}
 
 	/**
@@ -327,6 +354,10 @@ final class FFL_Bridge_Ship_To_Dealer {
 			return;
 		}
 
+		if ( 'yes' === $order->get_meta( '_ffl_bridge_shipping_address_released' ) ) {
+			return;
+		}
+
 		$fields = self::address_fields( $dealer );
 		foreach ( $fields as $field => $value ) {
 			$order->{'set_shipping_' . $field}( $value );
@@ -340,6 +371,7 @@ final class FFL_Bridge_Ship_To_Dealer {
 
 		if ( $staff_change ) {
 			$order->update_meta_data( '_ffl_bridge_ship_to_dealer', 'yes' );
+			self::release_shipping_address( $order );
 		} elseif ( 'yes' !== $order->get_meta( '_ffl_bridge_ship_to_dealer' ) ) {
 			$order->update_meta_data( '_ffl_bridge_ship_to_dealer', 'yes' );
 			FFL_Bridge_Checkout::add_note(
@@ -348,7 +380,7 @@ final class FFL_Bridge_Ship_To_Dealer {
 					/* translators: 1: dealer name, 2: dealer address. */
 					__( 'Shipping address set to the selected dealer: %1$s, %2$s.', 'ffl-bridge-for-woocommerce' ),
 					$fields['company'],
-					trim( $fields['address_1'] . ', ' . $fields['city'] . ', ' . $fields['state'] . ' ' . $fields['postcode'] )
+					FFL_Bridge_Order::format_address( $dealer )
 				)
 			);
 		}
